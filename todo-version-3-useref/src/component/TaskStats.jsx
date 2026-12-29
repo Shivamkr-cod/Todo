@@ -1,4 +1,6 @@
-function TaskStats({ total, completed }) {
+import { formatDuration } from "../utils/dateUtils";
+
+function TaskStats({ total, completed, remainingMinutes = 0, completedToday = 0 }) {
   if (total === 0) return null;
 
   const percentage = Math.round((completed / total) * 100);
@@ -6,11 +8,20 @@ function TaskStats({ total, completed }) {
     completed === total
       ? `All ${total} ${total === 1 ? "task" : "tasks"} finished!`
       : `${completed} of ${total} ${total === 1 ? "task" : "tasks"} finished`;
+  const timeLeftLabel = formatDuration(remainingMinutes);
 
   return (
     <div className="task-stats-strip my-2 mb-3">
-      <div className="d-flex justify-content-between align-items-center mb-1 small">
-        <span className="text-muted fw-medium">{label}</span>
+      <div className="d-flex justify-content-between align-items-center mb-1 small flex-wrap gap-1">
+        <span className="text-muted fw-medium">
+          {label}
+          {completedToday > 0 && completed < total && (
+            <span className="ms-2 opacity-75">· {completedToday} done today</span>
+          )}
+          {timeLeftLabel && completed < total && (
+            <span className="ms-2 opacity-75">· ~{timeLeftLabel} left</span>
+          )}
+        </span>
         <span className="text-muted fw-semibold">{percentage}%</span>
       </div>
       <div
