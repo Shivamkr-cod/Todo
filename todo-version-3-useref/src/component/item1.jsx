@@ -1,18 +1,43 @@
-import { useRef, useEffect, useState } from "react";
-import { RiAddLine, RiArrowDownSLine, RiArrowUpSLine } from "react-icons/ri";
+import { useRef, useEffect, useState, useMemo } from "react";
+import { RiAddLine, RiArrowDownSLine, RiArrowUpSLine, RiSparklingLine } from "react-icons/ri";
 import { useTodo } from "../store/todo-context";
-import { PRIORITY_LEVELS, DEFAULT_CATEGORIES, RECURRENCE_OPTIONS } from "../models/todo";
-import { addDaysToLocalDate } from "../utils/dateUtils";
+import {
+  PRIORITY_LEVELS,
+  DEFAULT_CATEGORIES,
+  RECURRENCE_OPTIONS,
+  TIME_ESTIMATE_OPTIONS,
+} from "../models/todo";
+import {
+  addDaysToLocalDate,
+  formatDuration,
+  formatFriendlyDate,
+  formatTime12Hour,
+} from "../utils/dateUtils";
+import { parseTaskInput } from "../utils/parseTaskInput";
+import TemplatesMenu from "./TemplatesMenu";
+
+const PRIORITY_LABELS = {
+  low: "Low",
+  medium: "Normal",
+  high: "Important",
+  urgent: "Urgent",
+};
 
 function Item1({ onnewitem }) {
   const context = useTodo();
+  const categories = context.categories || DEFAULT_CATEGORIES;
+  const templates = context.templates || [];
   const todonameelement = useRef();
   const duedateelement = useRef();
   const duetimeelement = useRef();
+
+  const [draftTitle, setDraftTitle] = useState("");
+  const [useSmartParse, setUseSmartParse] = useState(true);
   const [showOptions, setShowOptions] = useState(false);
   const [priority, setPriority] = useState(PRIORITY_LEVELS.MEDIUM);
   const [category, setCategory] = useState("General");
   const [recurrence, setRecurrence] = useState(RECURRENCE_OPTIONS.NONE);
+  const [estimatedMinutes, setEstimatedMinutes] = useState(0);
   const [tags, setTags] = useState([]);
   const [tagInput, setTagInput] = useState("");
   const [description, setDescription] = useState("");
@@ -20,6 +45,12 @@ function Item1({ onnewitem }) {
   useEffect(() => {
     todonameelement.current?.focus();
   }, []);
+
+  const parsedPreview = useMemo(() => {
+    if (!useSmartParse || !draftTitle.trim()) return null;
+    const result = parseTaskInput(draftTitle, { categories });
+    return result.hasMatches ? result : null;
+  }, [draftTitle, useSmartParse, categories]);
 
   const handleAddTag = (e) => {
     if (e) e.preventDefault();
@@ -36,30 +67,45 @@ function Item1({ onnewitem }) {
 
   const setQuickDueDate = (days) => {
     if (duedateelement.current) {
-      duedateelement.current.value = addDaysToLocalDate(days);
+      duedateelement.current.value = days === null ? "" : addDaysToLocalDate(days);
     }
   };
 
   const handlebuttonclk = (event) => {
     if (event) event.preventDefault();
-    const todoname = todonameelement.current.value.trim();
-    const duedate = duedateelement.current ? duedateelement.current.value : "";
-    const duetime = duetimeelement.current ? duetimeelement.current.value : "";
+    const rawName = (todonameelement.current ? todonameelement.current.value : draftTitle).trim();
+    const manualDate = duedateelement.current ? duedateelement.current.value : "";
+    const manualTime = duetimeelement.current ? duetimeelement.current.value : "";
 
-    if (!todoname) return;
+    if (!rawName) return;
 
-    todonameelement.current.value = "";
+    const parsed = useSmartParse ? parseTaskInput(rawName, { categories }) : null;
+    const finalName = parsed?.hasMatches ? parsed.name : rawName;
+    const finalDate = manualDate || parsed?.dueDate || "";
+    const finalTime = manualTime || parsed?.dueTime || "";
+    const finalPriority =
+      priority !== PRIORITY_LEVELS.MEDIUM ? priority : parsed?.priority || PRIORITY_LEVELS.MEDIUM;
+    const finalCategory = category !== "General" ? category : parsed?.category || "General";
+    const finalRecurrence =
+      recurrence !== RECURRENCE_OPTIONS.NONE
+        ? recurrence
+        : parsed?.recurrence || RECURRENCE_OPTIONS.NONE;
+    const finalEstimate = estimatedMinutes > 0 ? estimatedMinutes : parsed?.estimatedMinutes || 0;
+    const mergedTags = Array.from(new Set([...tags, ...(parsed?.tags || [])]));
+
+    if (todonameelement.current) todonameelement.current.value = "";
     if (duedateelement.current) duedateelement.current.value = "";
     if (duetimeelement.current) duetimeelement.current.value = "";
 
     const newItemData = {
-      name: todoname,
-      dueDate: duedate,
-      dueTime: duetime,
-      priority,
-      category,
-      recurrence,
-      tags,
+      name: finalName,
+      dueDate: finalDate,
+      dueTime: finalTime,
+      priority: finalPriority,
+      category: finalCategory,
+      recurrence: finalRecurrence,
+      estimatedMinutes: finalEstimate,
+      tags: mergedTags,
       description: description.trim(),
     };
 
@@ -69,9 +115,12 @@ function Item1({ onnewitem }) {
       context.addNewItem(newItemData);
     }
 
+    setDraftTitle("");
+    setUseSmartParse(true);
     setPriority(PRIORITY_LEVELS.MEDIUM);
     setCategory("General");
     setRecurrence(RECURRENCE_OPTIONS.NONE);
+    setEstimatedMinutes(0);
     setTags([]);
     setTagInput("");
     setDescription("");
@@ -82,6 +131,7 @@ function Item1({ onnewitem }) {
     priority !== PRIORITY_LEVELS.MEDIUM ||
     category !== "General" ||
     recurrence !== RECURRENCE_OPTIONS.NONE ||
+    estimatedMinutes > 0 ||
     tags.length > 0 ||
     Boolean(description.trim());
 
@@ -92,18 +142,26 @@ function Item1({ onnewitem }) {
           <input
             type="text"
             className="todo form-control border-0 bg-transparent shadow-none flex-grow-1 fs-6 px-2"
-            placeholder="What do you need to do?"
+            placeholder="Add a task (try: Call Sam tomorrow 5pm !high)"
             ref={todonameelement}
+            onChange={(e) => setDraftTitle(e.target.value)}
             aria-label="New task title"
           />
           <div className="d-flex align-items-center gap-2 ms-auto">
+            {templates.length > 0 && !onnewitem && (
+              <TemplatesMenu
+                templates={templates}
+                onUseTemplate={context.addFromTemplate}
+                onDeleteTemplate={context.deleteTemplate}
+              />
+            )}
             <button
               type="button"
               className={`btn btn-sm d-inline-flex align-items-center gap-1 rounded-pill px-3 py-2 ${
                 showOptions || hasCustomOptions ? "btn-outline-primary" : "btn-outline-secondary"
               }`}
               onClick={() => setShowOptions((prev) => !prev)}
-              title="Add due date, importance, group, or notes"
+              title="Add due date, importance, group, time estimate, or notes"
               aria-label="Add extra details"
               aria-expanded={showOptions}
             >
@@ -121,6 +179,70 @@ function Item1({ onnewitem }) {
           </div>
         </div>
 
+        {parsedPreview && (
+          <div className="quick-add-preview mt-2 pt-2 border-top px-1 small">
+            <span className="text-primary d-inline-flex align-items-center gap-1 fw-medium me-1">
+              <RiSparklingLine size={14} />
+              <span>Will add:</span>
+            </span>
+            {parsedPreview.dueDate && (
+              <span className="badge bg-primary-subtle text-primary-emphasis fw-normal">
+                {formatFriendlyDate(parsedPreview.dueDate)}
+              </span>
+            )}
+            {parsedPreview.dueTime && (
+              <span className="badge bg-primary-subtle text-primary-emphasis fw-normal">
+                {formatTime12Hour(parsedPreview.dueTime)}
+              </span>
+            )}
+            {parsedPreview.priority && (
+              <span className="badge bg-warning-subtle text-warning-emphasis fw-normal">
+                {PRIORITY_LABELS[parsedPreview.priority] || parsedPreview.priority}
+              </span>
+            )}
+            {parsedPreview.category && (
+              <span className="badge bg-info-subtle text-info-emphasis fw-normal">
+                {parsedPreview.category}
+              </span>
+            )}
+            {parsedPreview.recurrence && (
+              <span className="badge bg-secondary-subtle text-secondary-emphasis fw-normal">
+                Every {parsedPreview.recurrence === "daily" ? "day" : parsedPreview.recurrence === "weekly" ? "week" : "month"}
+              </span>
+            )}
+            {parsedPreview.estimatedMinutes > 0 && (
+              <span className="badge bg-body-secondary text-body fw-normal">
+                ~{formatDuration(parsedPreview.estimatedMinutes)}
+              </span>
+            )}
+            {parsedPreview.tags.map((tag) => (
+              <span key={tag} className="badge bg-body-secondary text-body-secondary fw-normal">
+                #{tag}
+              </span>
+            ))}
+            <button
+              type="button"
+              className="btn btn-link btn-sm py-0 px-1 text-decoration-none ms-auto"
+              onClick={() => setUseSmartParse(false)}
+            >
+              Keep plain text
+            </button>
+          </div>
+        )}
+
+        {!useSmartParse && draftTitle.trim() && (
+          <div className="mt-2 pt-2 border-top px-1 small d-flex justify-content-between align-items-center">
+            <span className="text-muted">Keeping text exactly as typed.</span>
+            <button
+              type="button"
+              className="btn btn-link btn-sm py-0 px-1 text-decoration-none"
+              onClick={() => setUseSmartParse(true)}
+            >
+              Turn smart dates back on
+            </button>
+          </div>
+        )}
+
         {showOptions && (
           <div className="mt-3 pt-3 border-top px-1">
             <div className="mb-3">
@@ -135,6 +257,9 @@ function Item1({ onnewitem }) {
                   </button>
                   <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" onClick={() => setQuickDueDate(7)}>
                     Next week
+                  </button>
+                  <button type="button" className="btn btn-sm btn-link text-muted py-0 px-1 text-decoration-none" onClick={() => setQuickDueDate(null)}>
+                    Clear
                   </button>
                 </div>
               </div>
@@ -161,8 +286,8 @@ function Item1({ onnewitem }) {
             </div>
 
             <div className="row g-2 mb-3">
-              <div className="col-12 col-sm-4">
-                <label className="small fw-medium text-secondary mb-1 d-block">How important?</label>
+              <div className="col-6 col-sm-3">
+                <label className="small fw-medium text-secondary mb-1 d-block">Importance</label>
                 <select
                   className="form-select form-select-sm"
                   value={priority}
@@ -175,7 +300,7 @@ function Item1({ onnewitem }) {
                   <option value={PRIORITY_LEVELS.URGENT}>Urgent</option>
                 </select>
               </div>
-              <div className="col-6 col-sm-4">
+              <div className="col-6 col-sm-3">
                 <label className="small fw-medium text-secondary mb-1 d-block">Group</label>
                 <select
                   className="form-select form-select-sm"
@@ -183,14 +308,14 @@ function Item1({ onnewitem }) {
                   onChange={(e) => setCategory(e.target.value)}
                   aria-label="Group"
                 >
-                  {DEFAULT_CATEGORIES.map((cat) => (
+                  {categories.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
                     </option>
                   ))}
                 </select>
               </div>
-              <div className="col-6 col-sm-4">
+              <div className="col-6 col-sm-3">
                 <label className="small fw-medium text-secondary mb-1 d-block">Repeat</label>
                 <select
                   className="form-select form-select-sm"
@@ -198,10 +323,25 @@ function Item1({ onnewitem }) {
                   onChange={(e) => setRecurrence(e.target.value)}
                   aria-label="Repeat frequency"
                 >
-                  <option value={RECURRENCE_OPTIONS.NONE}>Does not repeat</option>
+                  <option value={RECURRENCE_OPTIONS.NONE}>Never</option>
                   <option value={RECURRENCE_OPTIONS.DAILY}>Every day</option>
                   <option value={RECURRENCE_OPTIONS.WEEKLY}>Every week</option>
                   <option value={RECURRENCE_OPTIONS.MONTHLY}>Every month</option>
+                </select>
+              </div>
+              <div className="col-6 col-sm-3">
+                <label className="small fw-medium text-secondary mb-1 d-block">Time needed</label>
+                <select
+                  className="form-select form-select-sm"
+                  value={estimatedMinutes}
+                  onChange={(e) => setEstimatedMinutes(Number(e.target.value))}
+                  aria-label="Time estimate"
+                >
+                  {TIME_ESTIMATE_OPTIONS.map((mins) => (
+                    <option key={mins} value={mins}>
+                      {mins === 0 ? "No estimate" : formatDuration(mins)}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
