@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { RiAlertLine } from "react-icons/ri";
 import { useEscapeKey } from "../hooks/useEscapeKey";
@@ -11,7 +12,14 @@ function ConfirmModal({
   onConfirm,
   onCancel,
 }) {
+  const cancelBtnRef = useRef(null);
   useEscapeKey(isOpen, onCancel);
+
+  useEffect(() => {
+    if (isOpen) {
+      cancelBtnRef.current?.focus();
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -19,8 +27,10 @@ function ConfirmModal({
     <div
       className="modal show d-block"
       style={{ backgroundColor: "rgba(0, 0, 0, 0.45)", zIndex: 1060 }}
-      role="dialog"
+      role="alertdialog"
       aria-modal="true"
+      aria-labelledby="confirm-modal-title"
+      aria-describedby="confirm-modal-message"
       onClick={(e) => {
         if (e.target === e.currentTarget && onCancel) onCancel();
       }}
@@ -31,10 +41,11 @@ function ConfirmModal({
             <div className="mb-3 text-warning">
               <RiAlertLine size={44} />
             </div>
-            <h5 className="modal-title fw-bold mb-2">{title}</h5>
-            <p className="text-muted small mb-4">{message}</p>
+            <h5 id="confirm-modal-title" className="modal-title fw-bold mb-2">{title}</h5>
+            <p id="confirm-modal-message" className="text-muted small mb-4">{message}</p>
             <div className="d-flex gap-2 justify-content-center">
               <button
+                ref={cancelBtnRef}
                 type="button"
                 className="btn btn-sm btn-outline-secondary px-3"
                 onClick={onCancel}
