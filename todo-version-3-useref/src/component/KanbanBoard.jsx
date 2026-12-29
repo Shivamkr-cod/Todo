@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  RiAddLine,
   RiArrowLeftLine,
   RiArrowRightLine,
   RiCalendarLine,
@@ -7,10 +8,11 @@ import {
   RiDraggable,
   RiListCheck2,
   RiStarFill,
+  RiTimeLine,
 } from "react-icons/ri";
 import { TASK_STATUS } from "../models/todo";
 import { useTodo } from "../store/todo-context";
-import { getDueDateStatus } from "../utils/dateUtils";
+import { getDueDateStatus, formatFriendlyDate, formatDuration, formatTime12Hour } from "../utils/dateUtils";
 import { playCompleteSound } from "../utils/soundEffects";
 import HighlightText from "./HighlightText";
 
@@ -41,10 +43,27 @@ function getEffectiveStatus(item) {
 }
 
 function KanbanBoard({ todoitems = [], searchQuery = "" }) {
-  const { setTaskStatus, softDeleteItem, deleteItem } = useTodo();
+  const { setTaskStatus, softDeleteItem, deleteItem, addNewItem } = useTodo();
   const handleDelete = softDeleteItem || deleteItem;
   const [draggedTask, setDraggedTask] = useState(null);
   const [dragOverCol, setDragOverCol] = useState(null);
+  const [drafts, setDrafts] = useState({
+    [TASK_STATUS.TODO]: "",
+    [TASK_STATUS.IN_PROGRESS]: "",
+    [TASK_STATUS.DONE]: "",
+  });
+
+  const handleQuickAdd = (e, colKey) => {
+    e.preventDefault();
+    const title = (drafts[colKey] || "").trim();
+    if (!title || !addNewItem) return;
+    addNewItem({
+      name: title,
+      status: colKey,
+      completed: colKey === TASK_STATUS.DONE,
+    });
+    setDrafts((prev) => ({ ...prev, [colKey]: "" }));
+  };
 
   const handleMove = (item, targetStatus) => {
     const targetId = item.id || item.name;
@@ -119,6 +138,11 @@ function KanbanBoard({ todoitems = [], searchQuery = "" }) {
                     const dueStatus = getDueDateStatus(item.dueDate, item.completed, item.dueTime);
                     const subtasks = Array.isArray(item.subtasks) ? item.subtasks : [];
                     const completedSubtasks = subtasks.filter((s) => s.completed).length;
+                    const subtaskPct = subtasks.length > 0 ? Math.round((completedSubtasks / subtasks.length) * 100) : 0;
+                    const estLabel = formatDuration(item.estimatedMinutes);
+                    const friendlyDue = item.dueDate
+                      ? `${formatFriendlyDate(item.dueDate)}${item.dueTime ? ` · ${formatTime12Hour(item.dueTime)}` : ""}`
+                      : "";
                     const priorityKey = (item.priority || "medium").toLowerCase();
                     const prevCol = colIndex > 0 ? COLUMNS[colIndex - 1] : null;
                     const nextCol = colIndex < COLUMNS.length - 1 ? COLUMNS[colIndex + 1] : null;
@@ -177,15 +201,26 @@ function KanbanBoard({ todoitems = [], searchQuery = "" }) {
                             <span
                               className={`badge d-inline-flex align-items-center gap-1 ${
                                 dueStatus.type === "overdue"
-                                  ? "bg-danger-subtle text-danger"
+                                  ? "bg-danger-subtle text-danger-emphasis"
                                   : dueStatus.type === "today"
-                                    ? "bg-warning-subtle text-dark"
+                                    ? "bg-warning-subtle text-warning-emphasis"
                                     : "bg-body-secondary text-body"
                               }`}
                               style={{ fontSize: "0.65rem" }}
+                              title={dueStatus.text}
                             >
                               <RiCalendarLine size={11} />
-                              {dueStatus.text}
+                              {friendlyDue || dueStatus.text}
+                            </span>
+                          )}
+                          {estLabel && (
+                            <span
+                              className="badge bg-body-secondary text-body-secondary d-inline-flex align-items-center gap-1"
+                              style={{ fontSize: "0.65rem" }}
+                              title={`Estimated time: ${estLabel}`}
+                            >
+                              <RiTimeLine size={11} />
+                              {estLabel}
                             </span>
                           )}
                           {subtasks.length > 0 && (
@@ -198,6 +233,11 @@ function KanbanBoard({ todoitems = [], searchQuery = "" }) {
                             </span>
                           )}
                         </div>
+                        {subtasks.length > 0 && (
+                          <div className="kanban-subtask-bar mb-2">
+                            <div className="kanban-subtask-fill" style={{ width: `${subtaskPct}%` }} />
+                          </div>
+                        )}
 
                         <div className="d-flex align-items-center justify-content-between pt-1 border-top">
                           <div className="d-flex gap-1">
@@ -239,6 +279,30 @@ function KanbanBoard({ todoitems = [], searchQuery = "" }) {
                   })
                 )}
               </div>
+
+              <form onSubmit={(e) => handleQuickAdd(e, col.key)} className="mt-2 pt-2 border-top">
+                <div className="input-group input-group-sm">
+                  <input
+                    type="text"
+                    className="form-control bg-body"
+                    placeholder={`Add to ${col.title}...`}
+                    value={drafts[col.key] || ""}
+                    onChange={(e) =>
+                      setDrafts((prev) => ({ ...prev, [col.key]: e.target.value }))
+                    }
+                    aria-label={`Add task to ${col.title}`}
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-outline-primary px-2"
+                    disabled={!(drafts[col.key] || "").trim()}
+                    title={`Add to ${col.title}`}
+                    aria-label={`Add task to ${col.title}`}
+                  >
+                    <RiAddLine size={15} />
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         );
