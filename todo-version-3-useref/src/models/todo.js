@@ -25,6 +25,8 @@ export const TASK_STATUS = {
   DONE: 'done',
 };
 
+export const TIME_ESTIMATE_OPTIONS = [0, 15, 30, 45, 60, 90, 120];
+
 /**
  * Creates a normalized Todo item object.
  * @param {Object} params
@@ -49,8 +51,10 @@ export function createTodoItem({
   subtasks = [],
   isPinned = false,
   pomodoros = 0,
+  estimatedMinutes = 0,
   recurrence = RECURRENCE_OPTIONS.NONE,
   completed = false,
+  completedAt = '',
   status = '',
   trashed = false,
   trashedAt = '',
@@ -96,8 +100,10 @@ export function createTodoItem({
     subtasks: normalizedSubtasks,
     isPinned: Boolean(isPinned),
     pomodoros: Math.max(0, Number(pomodoros) || 0),
+    estimatedMinutes: Math.max(0, Math.round(Number(estimatedMinutes) || 0)),
     recurrence: Object.values(RECURRENCE_OPTIONS).includes(recurrence) ? recurrence : RECURRENCE_OPTIONS.NONE,
     completed: isCompleted,
+    completedAt: isCompleted ? (typeof completedAt === 'string' && completedAt ? completedAt : timestamp) : '',
     status: isCompleted ? TASK_STATUS.DONE : normalizedStatus,
     trashed: Boolean(trashed),
     trashedAt: typeof trashedAt === 'string' ? trashedAt : '',
