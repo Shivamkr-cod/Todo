@@ -3,6 +3,7 @@ import { createTodoItem, PRIORITY_LEVELS, RECURRENCE_OPTIONS, TASK_STATUS } from
 import { getNextRecurrenceDate } from '../utils/dateUtils.js';
 
 function applyCompletionTransition(item, nextCompleted, nextStatus) {
+  const now = new Date().toISOString();
   const isRecurring =
     item.recurrence &&
     item.recurrence !== RECURRENCE_OPTIONS.NONE &&
@@ -28,6 +29,7 @@ function applyCompletionTransition(item, nextCompleted, nextStatus) {
       subtasks: nextSubtasks,
       isPinned: item.isPinned,
       pomodoros: 0,
+      estimatedMinutes: item.estimatedMinutes || 0,
       recurrence: item.recurrence,
       status: TASK_STATUS.TODO,
     });
@@ -36,9 +38,10 @@ function applyCompletionTransition(item, nextCompleted, nextStatus) {
       {
         ...item,
         completed: true,
+        completedAt: now,
         status: TASK_STATUS.DONE,
         recurrenceSpawned: true,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       },
     ];
   }
@@ -47,8 +50,9 @@ function applyCompletionTransition(item, nextCompleted, nextStatus) {
     {
       ...item,
       completed: nextCompleted,
+      completedAt: nextCompleted ? (item.completedAt || now) : '',
       status: nextStatus,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     },
   ];
 }
@@ -269,13 +273,15 @@ export function todoReducer(state, action) {
       const activeItems = state.filter((item) => !item.trashed);
       const allCompleted = activeItems.length > 0 && activeItems.every((item) => item.completed);
       const nextCompleted = !allCompleted;
+      const now = new Date().toISOString();
       return state.map((item) => {
         if (item.trashed) return item;
         return {
           ...item,
           completed: nextCompleted,
+          completedAt: nextCompleted ? (item.completedAt || now) : '',
           status: nextCompleted ? TASK_STATUS.DONE : TASK_STATUS.TODO,
-          updatedAt: new Date().toISOString(),
+          updatedAt: now,
         };
       });
     }
