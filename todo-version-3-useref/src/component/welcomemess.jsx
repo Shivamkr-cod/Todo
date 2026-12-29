@@ -22,6 +22,9 @@ const Welcomemess = ({ todoitems: propItems, hasActiveFilters = false, onResetFi
         <p className={styles.emptyText}>
           Type what you want to do in the box above and click <strong>Add Task</strong>.
         </p>
+        <p className="text-muted small mt-2 mb-0">
+          Tip: try <code>Buy milk tomorrow 5pm !high</code>
+        </p>
       </div>
     );
   }
