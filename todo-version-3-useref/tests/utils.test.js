@@ -5,6 +5,11 @@ import {
   formatTime12Hour,
   getDueDateStatus,
   getNextRecurrenceDate,
+  parseLocalDate,
+  formatFriendlyDate,
+  formatDuration,
+  isWithinNextDays,
+  formatRelativePastDate,
 } from '../src/utils/dateUtils.js';
 import { convertTodosToCsv } from '../src/utils/exportUtils.js';
 import {
@@ -52,6 +57,43 @@ describe('dateUtils', () => {
     assert.equal(getNextRecurrenceDate('2026-12-08', 'weekly'), '2026-12-15');
     assert.equal(getNextRecurrenceDate('2026-01-31', 'monthly'), '2026-02-28');
     assert.equal(getNextRecurrenceDate('2024-01-31', 'monthly'), '2024-02-29');
+  });
+
+  it('parses valid local dates and rejects bad ones', () => {
+    const parsed = parseLocalDate('2026-12-29');
+    assert.equal(parsed.getFullYear(), 2026);
+    assert.equal(parsed.getMonth(), 11);
+    assert.equal(parsed.getDate(), 29);
+    assert.equal(parseLocalDate('2026-02-30'), null);
+    assert.equal(parseLocalDate('not-a-date'), null);
+  });
+
+  it('formats dates in plain language relative to today', () => {
+    const ref = new Date(2026, 11, 29);
+    assert.equal(formatFriendlyDate('2026-12-29', ref), 'Today');
+    assert.equal(formatFriendlyDate('2026-12-30', ref), 'Tomorrow');
+    assert.equal(formatFriendlyDate('2026-12-28', ref), 'Yesterday');
+    assert.equal(formatFriendlyDate('2026-12-31', ref), 'Thu, Dec 31');
+    assert.equal(formatFriendlyDate('2027-01-05', ref), 'Jan 5, 2027');
+  });
+
+  it('formats durations cleanly into minutes and hours', () => {
+    assert.equal(formatDuration(0), '');
+    assert.equal(formatDuration(15), '15m');
+    assert.equal(formatDuration(60), '1h');
+    assert.equal(formatDuration(90), '1h 30m');
+  });
+
+  it('checks upcoming date windows and relative past timestamps', () => {
+    const ref = new Date(2026, 11, 29, 12, 0);
+    assert.equal(isWithinNextDays('2026-12-29', 7, ref), true);
+    assert.equal(isWithinNextDays('2027-01-05', 7, ref), true);
+    assert.equal(isWithinNextDays('2027-01-06', 7, ref), false);
+    assert.equal(isWithinNextDays('2026-12-28', 7, ref), false);
+
+    assert.equal(formatRelativePastDate('2026-12-29T08:00:00', ref), 'today');
+    assert.equal(formatRelativePastDate('2026-12-28T08:00:00', ref), 'yesterday');
+    assert.equal(formatRelativePastDate('2026-12-24T08:00:00', ref), '5 days ago');
   });
 });
 
