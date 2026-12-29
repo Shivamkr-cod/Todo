@@ -101,7 +101,7 @@ function FocusMusicPlayer() {
       {isOpen && (
         <div
           className="dropdown-menu show dropdown-menu-end shadow-lg p-3 focus-music-popover mt-1"
-          style={{ minWidth: "320px", position: "absolute", right: 0, top: "100%", zIndex: 1040 }}
+          style={{ width: "min(320px, calc(100vw - 2rem))", position: "absolute", right: 0, top: "100%", zIndex: 1040 }}
         >
           <div className="d-flex align-items-center justify-content-between mb-2">
             <div>
@@ -142,6 +142,7 @@ function FocusMusicPlayer() {
               <button
                 key={cat}
                 type="button"
+                aria-pressed={selectedCategory === cat}
                 className={`btn btn-sm py-0 px-2 rounded-pill border-0 ${
                   selectedCategory === cat
                     ? "bg-primary text-white"
@@ -284,6 +285,7 @@ function FocusMusicPlayer() {
                 <button
                   key={mins}
                   type="button"
+                  aria-pressed={sleepTimerMinutes === mins}
                   className={`btn btn-sm py-0 px-2 rounded-pill border-0 ${
                     sleepTimerMinutes === mins
                       ? "bg-primary-subtle text-primary fw-semibold"
