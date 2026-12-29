@@ -11,7 +11,11 @@ import {
   isWithinNextDays,
   formatRelativePastDate,
 } from '../src/utils/dateUtils.js';
-import { convertTodosToCsv } from '../src/utils/exportUtils.js';
+import {
+  convertTodosToCsv,
+  convertTodosToMarkdown,
+  convertTodosToPlainText,
+} from '../src/utils/exportUtils.js';
 import {
   FOCUS_TRACKS,
   FOCUS_TRACK_CATEGORIES,
@@ -122,6 +126,37 @@ describe('exportUtils', () => {
     assert.ok(csv.includes('"Buy ""organic"", fresh milk"'));
     assert.ok(csv.includes('groceries; home'));
     assert.ok(csv.includes('"Line 1\nLine 2"'));
+  });
+
+  it('exports tasks to clean Markdown and plain-text checklists', () => {
+    const sample = [
+      {
+        name: 'Prepare slides',
+        completed: false,
+        category: 'Work',
+        priority: 'high',
+        dueDate: '2026-12-30',
+        estimatedMinutes: 45,
+        description: 'Keep it brief',
+        subtasks: [{ id: 's1', title: 'Add chart', completed: true }],
+      },
+      {
+        name: 'Old item',
+        trashed: true,
+      },
+    ];
+
+    const md = convertTodosToMarkdown(sample);
+    assert.ok(md.includes('- [ ] Prepare slides'));
+    assert.ok(md.includes('~45m'));
+    assert.ok(md.includes('  - Note: Keep it brief'));
+    assert.ok(md.includes('  - [x] Add chart'));
+    assert.ok(!md.includes('Old item'));
+
+    const text = convertTodosToPlainText(sample);
+    assert.ok(text.includes('[ ] Prepare slides (2026-12-30)'));
+    assert.ok(text.includes('  [x] Add chart'));
+    assert.ok(!text.includes('Old item'));
   });
 });
 
