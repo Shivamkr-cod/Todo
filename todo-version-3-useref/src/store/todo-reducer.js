@@ -1,6 +1,6 @@
 import { TODO_ACTIONS } from './todo-action-types.js';
 import { createTodoItem, PRIORITY_LEVELS, RECURRENCE_OPTIONS, TASK_STATUS } from '../models/todo.js';
-import { getNextRecurrenceDate } from '../utils/dateUtils.js';
+import { getNextRecurrenceDate, getLocalDateString, getDueDateStatus } from '../utils/dateUtils.js';
 
 function applyCompletionTransition(item, nextCompleted, nextStatus) {
   const now = new Date().toISOString();
@@ -98,6 +98,19 @@ export function todoReducer(state, action) {
       return state.map((item) => {
         const matches = item.id ? item.id === targetId : item.name === targetId;
         if (!matches) return item;
+        return {
+          ...item,
+          trashed: false,
+          trashedAt: '',
+          updatedAt: now,
+        };
+      });
+    }
+
+    case TODO_ACTIONS.RESTORE_ALL_TRASH: {
+      const now = new Date().toISOString();
+      return state.map((item) => {
+        if (!item.trashed) return item;
         return {
           ...item,
           trashed: false,
@@ -261,6 +274,38 @@ export function todoReducer(state, action) {
       });
     }
 
+    case TODO_ACTIONS.RESCHEDULE_OVERDUE_TO_TODAY: {
+      const today = getLocalDateString();
+      const now = new Date().toISOString();
+      return state.map((item) => {
+        if (item.trashed || item.completed) return item;
+        const status = getDueDateStatus(item.dueDate, false, item.dueTime);
+        if (status?.type !== 'overdue') return item;
+        return {
+          ...item,
+          dueDate: today,
+          dueTime: '',
+          updatedAt: now,
+        };
+      });
+    }
+
+    case TODO_ACTIONS.RESCHEDULE_TASKS: {
+      const { ids = [], dueDate = '' } = action.payload || {};
+      const idSet = new Set(ids);
+      if (idSet.size === 0) return state;
+      const now = new Date().toISOString();
+      return state.map((item) => {
+        if (!idSet.has(item.id || item.name)) return item;
+        return {
+          ...item,
+          dueDate: typeof dueDate === 'string' ? dueDate : '',
+          dueTime: dueDate ? item.dueTime || '' : '',
+          updatedAt: now,
+        };
+      });
+    }
+
     case TODO_ACTIONS.CLEAR_ALL: {
       return [];
     }
@@ -307,6 +352,21 @@ export function todoReducer(state, action) {
       return state.filter((item) => !ids.has(item.id || item.name));
     }
 
+    case TODO_ACTIONS.BULK_SOFT_DELETE: {
+      const ids = new Set(action.payload?.ids || []);
+      if (ids.size === 0) return state;
+      const now = new Date().toISOString();
+      return state.map((item) => {
+        if (!ids.has(item.id || item.name)) return item;
+        return {
+          ...item,
+          trashed: true,
+          trashedAt: now,
+          updatedAt: now,
+        };
+      });
+    }
+
     case TODO_ACTIONS.BULK_UPDATE_PRIORITY: {
       const { ids = [], priority } = action.payload || {};
       const idSet = new Set(ids);
@@ -317,6 +377,22 @@ export function todoReducer(state, action) {
           ...item,
           priority,
           updatedAt: new Date().toISOString(),
+        };
+      });
+    }
+
+    case TODO_ACTIONS.BULK_UPDATE_CATEGORY: {
+      const { ids = [], category } = action.payload || {};
+      const cleanCategory = typeof category === 'string' ? category.trim() : '';
+      const idSet = new Set(ids);
+      if (idSet.size === 0 || !cleanCategory) return state;
+      const now = new Date().toISOString();
+      return state.map((item) => {
+        if (!idSet.has(item.id || item.name)) return item;
+        return {
+          ...item,
+          category: cleanCategory,
+          updatedAt: now,
         };
       });
     }
