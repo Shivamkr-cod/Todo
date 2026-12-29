@@ -11,12 +11,16 @@ import {
   RiDeleteBin6Line,
   RiDeleteBin2Line,
   RiKeyboardLine,
+  RiFolderLine,
+  RiCalendarCheckLine,
 } from "react-icons/ri";
 import DataBackupModal from "./DataBackupModal";
 import ConfirmModal from "./ConfirmModal";
 import ProductivityStatsModal from "./ProductivityStatsModal";
+import CustomGroupsModal from "./CustomGroupsModal";
 import { useTodo } from "../store/todo-context";
 import { PRIORITY_LEVELS } from "../models/todo";
+import { GROUP_MODES } from "../utils/groupTasks";
 
 function TaskFilters({
   currentFilter,
@@ -30,6 +34,8 @@ function TaskFilters({
   onToggleAll,
   sortBy,
   onSortChange,
+  groupBy = GROUP_MODES.NONE,
+  onGroupChange,
   allTags = [],
   selectedTag = null,
   onSelectTag = () => {},
@@ -40,13 +46,20 @@ function TaskFilters({
   onSelectPriority = () => {},
   isSelectionMode = false,
   onToggleSelectionMode,
+  onRescheduleOverdue,
   onOpenShortcuts,
 }) {
-  const { todoItems } = useTodo();
+  const {
+    todoItems,
+    customCategories = [],
+    addCustomCategory,
+    removeCustomCategory,
+  } = useTodo();
   const [isBackupOpen, setIsBackupOpen] = useState(false);
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [isClearAllModalOpen, setIsClearAllModalOpen] = useState(false);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
+  const [isGroupsOpen, setIsGroupsOpen] = useState(false);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [showActionsMenu, setShowActionsMenu] = useState(false);
   const menuRef = useRef(null);
@@ -58,14 +71,26 @@ function TaskFilters({
         setShowActionsMenu(false);
       }
     };
+    const handleEscape = (e) => {
+      if (e.key === "Escape") {
+        setShowActionsMenu(false);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, [showActionsMenu]);
 
   const filters = [
     { key: "all", label: "All", count: counts.all },
     { key: "active", label: "To Do", count: counts.active },
     { key: "today", label: "Today", count: counts.today || 0 },
+    ...((counts.upcoming > 0 || currentFilter === "upcoming")
+      ? [{ key: "upcoming", label: "Next 7 days", count: counts.upcoming || 0 }]
+      : []),
     { key: "completed", label: "Finished", count: counts.completed },
     ...((counts.overdue > 0 || currentFilter === "overdue")
       ? [{ key: "overdue", label: "Overdue", count: counts.overdue || 0, highlightDanger: true }]
@@ -115,7 +140,22 @@ function TaskFilters({
           })}
         </div>
 
-        <div className="d-flex align-items-center gap-2">
+        <div className="d-flex align-items-center gap-2 flex-wrap">
+          {onGroupChange && (
+            <select
+              className="form-select form-select-sm border bg-body"
+              style={{ width: "auto" }}
+              value={groupBy}
+              onChange={(e) => onGroupChange(e.target.value)}
+              title="Group tasks by"
+              aria-label="Group tasks by"
+            >
+              <option value={GROUP_MODES.NONE}>Group: None</option>
+              <option value={GROUP_MODES.DUE_DATE}>By date</option>
+              <option value={GROUP_MODES.CATEGORY}>By group</option>
+              <option value={GROUP_MODES.PRIORITY}>By importance</option>
+            </select>
+          )}
           <select
             className="form-select form-select-sm border bg-body"
             style={{ width: "auto" }}
@@ -199,6 +239,30 @@ function TaskFilters({
                   </button>
                 )}
                 <div className="dropdown-divider my-1" />
+                <button
+                  type="button"
+                  className="dropdown-item rounded d-flex align-items-center gap-2 small py-2"
+                  onClick={() => {
+                    setIsGroupsOpen(true);
+                    setShowActionsMenu(false);
+                  }}
+                >
+                  <RiFolderLine size={15} />
+                  <span>Manage groups</span>
+                </button>
+                {counts.overdue > 0 && onRescheduleOverdue && (
+                  <button
+                    type="button"
+                    className="dropdown-item rounded d-flex align-items-center gap-2 small py-2"
+                    onClick={() => {
+                      onRescheduleOverdue();
+                      setShowActionsMenu(false);
+                    }}
+                  >
+                    <RiCalendarCheckLine size={15} className="text-warning" />
+                    <span>Move overdue to today</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="dropdown-item rounded d-flex align-items-center gap-2 small py-2"
@@ -343,11 +407,58 @@ function TaskFilters({
         </div>
       )}
 
-      {hasActiveFilters && counts.all > 0 && (
-        <div className="d-flex align-items-center justify-content-between gap-2 mt-2 px-1 small">
+      {currentFilter === "overdue" && counts.overdue > 0 && onRescheduleOverdue && (
+        <div className="d-flex align-items-center justify-content-between gap-2 mt-2 p-2 px-3 rounded-3 border bg-body small flex-wrap">
           <span className="text-muted">
-            Showing <strong>{visibleCount}</strong> of <strong>{counts.all}</strong> tasks
+            {counts.overdue} {counts.overdue === 1 ? "task is" : "tasks are"} past due. Want a fresh start?
           </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill"
+            onClick={onRescheduleOverdue}
+          >
+            Move all to today
+          </button>
+        </div>
+      )}
+
+      {hasActiveFilters && counts.all > 0 && (
+        <div className="d-flex align-items-center justify-content-between gap-2 mt-2 px-1 small flex-wrap">
+          <div className="d-flex align-items-center gap-1 flex-wrap">
+            <span className="text-muted me-1">
+              Showing <strong>{visibleCount}</strong> of <strong>{counts.all}</strong>
+            </span>
+            {selectedPriority !== "all" && (
+              <button
+                type="button"
+                className="btn btn-sm py-0 px-2 rounded-pill bg-body-secondary text-body border"
+                onClick={() => onSelectPriority("all")}
+                title="Remove importance filter"
+              >
+                Importance: {selectedPriority} &times;
+              </button>
+            )}
+            {selectedCategory && (
+              <button
+                type="button"
+                className="btn btn-sm py-0 px-2 rounded-pill bg-body-secondary text-body border"
+                onClick={() => onSelectCategory(null)}
+                title="Remove group filter"
+              >
+                Group: {selectedCategory} &times;
+              </button>
+            )}
+            {selectedTag && (
+              <button
+                type="button"
+                className="btn btn-sm py-0 px-2 rounded-pill bg-body-secondary text-body border"
+                onClick={() => onSelectTag(null)}
+                title="Remove label filter"
+              >
+                #{selectedTag} &times;
+              </button>
+            )}
+          </div>
           {onResetFilters && (
             <button
               type="button"
@@ -369,6 +480,13 @@ function TaskFilters({
         isOpen={isStatsOpen}
         onClose={() => setIsStatsOpen(false)}
         todoItems={todoItems.filter((t) => !t.trashed)}
+      />
+      <CustomGroupsModal
+        isOpen={isGroupsOpen}
+        onClose={() => setIsGroupsOpen(false)}
+        customCategories={customCategories}
+        onAddCategory={addCustomCategory}
+        onRemoveCategory={removeCustomCategory}
       />
       <ConfirmModal
         isOpen={isClearModalOpen}
