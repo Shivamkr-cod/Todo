@@ -21,6 +21,8 @@ const MODES = {
   LONG_BREAK: { label: "Long Break", duration: 15 * 60, color: "info" },
 };
 
+const QUICK_WORK_PRESETS = [15, 25, 45, 60];
+
 function PomodoroModal({ isOpen, onClose, task, onFocusSessionComplete }) {
   const { incrementPomodoro } = useTodo();
   const { showToast } = useToast();
@@ -89,15 +91,15 @@ function PomodoroModal({ isOpen, onClose, task, onFocusSessionComplete }) {
         if (showToast) {
           showToast(
             task
-              ? `🎉 Focus session (${completedMinutes}m) completed for "${task.name}" & logged to Leaderboard!`
-              : `🎉 Focus session (${completedMinutes}m) completed & logged to Leaderboard!`,
+              ? `Nice! Finished ${completedMinutes}m of focus on "${task.name}"`
+              : `Nice! Finished a ${completedMinutes}m focus session`,
             "success",
             4000
           );
         }
       } else {
         if (showToast) {
-          showToast(`🔔 Break finished! Ready to focus again?`, "info", 4000);
+          showToast("Break is over. Ready to jump back in?", "info", 4000);
         }
       }
     }
@@ -188,6 +190,30 @@ function PomodoroModal({ isOpen, onClose, task, onFocusSessionComplete }) {
             <div className="display-2 fw-bold text-main my-3 font-monospace tracking-wide">
               {formattedTime}
             </div>
+
+            {modeKey === "WORK" && !isRunning && (
+              <div className="d-flex justify-content-center gap-1 flex-wrap mb-3">
+                {QUICK_WORK_PRESETS.map((mins) => {
+                  const secondsVal = mins * 60;
+                  const active = totalDuration === secondsVal && timeLeft === secondsVal;
+                  return (
+                    <button
+                      key={mins}
+                      type="button"
+                      className={`btn btn-sm rounded-pill py-0 px-2 ${
+                        active ? "btn-primary" : "btn-outline-secondary"
+                      }`}
+                      onClick={() => {
+                        setTotalDuration(secondsVal);
+                        setTimeLeft(secondsVal);
+                      }}
+                    >
+                      {mins}m
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Progress Bar */}
             <div className="progress mb-4" style={{ height: "6px" }}>
