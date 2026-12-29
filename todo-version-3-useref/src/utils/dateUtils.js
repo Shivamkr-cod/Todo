@@ -114,3 +114,118 @@ export function getNextRecurrenceDate(baseDateStr, recurrence) {
 
   return getLocalDateString(baseDate);
 }
+
+/**
+ * Parses a local YYYY-MM-DD string into a Date at midnight, or returns null.
+ * @param {string} dateStr
+ * @returns {Date|null}
+ */
+export function parseLocalDate(dateStr) {
+  if (!dateStr || typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return null;
+  }
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const parsed = new Date(y, m - 1, d);
+  if (
+    parsed.getFullYear() !== y ||
+    parsed.getMonth() !== m - 1 ||
+    parsed.getDate() !== d
+  ) {
+    return null;
+  }
+  return parsed;
+}
+
+/**
+ * Formats a YYYY-MM-DD date in plain language (Today, Tomorrow, Yesterday, Mon, Jan 4).
+ * @param {string} dateStr
+ * @param {Date} [referenceDate=new Date()]
+ * @returns {string}
+ */
+export function formatFriendlyDate(dateStr, referenceDate = new Date()) {
+  const target = parseLocalDate(dateStr);
+  if (!target) return dateStr || '';
+
+  const base = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+  const diffDays = Math.round((target.getTime() - base.getTime()) / 86400000);
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Tomorrow';
+  if (diffDays === -1) return 'Yesterday';
+
+  const sameYear = target.getFullYear() === base.getFullYear();
+  if (sameYear) {
+    return target.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
+  }
+  return target.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+/**
+ * Formats a number of minutes cleanly (e.g. 30m, 1h, 1h 30m).
+ * @param {number} minutes
+ * @returns {string}
+ */
+export function formatDuration(minutes) {
+  const total = Math.max(0, Math.round(Number(minutes) || 0));
+  if (total === 0) return '';
+  if (total < 60) return `${total}m`;
+  const hrs = Math.floor(total / 60);
+  const mins = total % 60;
+  return mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
+}
+
+/**
+ * Returns true if a YYYY-MM-DD date falls between today and N days ahead (inclusive).
+ * @param {string} dateStr
+ * @param {number} [daysAhead=7]
+ * @param {Date} [referenceDate=new Date()]
+ * @returns {boolean}
+ */
+export function isWithinNextDays(dateStr, daysAhead = 7, referenceDate = new Date()) {
+  const target = parseLocalDate(dateStr);
+  if (!target) return false;
+  const start = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+  const diffDays = Math.round((target.getTime() - start.getTime()) / 86400000);
+  return diffDays >= 0 && diffDays <= daysAhead;
+}
+
+/**
+ * Formats an ISO timestamp into a short relative phrase like "Deleted today".
+ * @param {string} isoStr
+ * @param {Date} [referenceDate=new Date()]
+ * @returns {string}
+ */
+export function formatRelativePastDate(isoStr, referenceDate = new Date()) {
+  if (!isoStr) return '';
+  const dt = new Date(isoStr);
+  if (Number.isNaN(dt.getTime())) return '';
+
+  const startToday = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+  const startThat = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const diffDays = Math.round((startToday.getTime() - startThat.getTime()) / 86400000);
+
+  if (diffDays <= 0) return 'today';
+  if (diffDays === 1) return 'yesterday';
+  if (diffDays < 30) return `${diffDays} days ago`;
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
