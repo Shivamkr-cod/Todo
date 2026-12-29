@@ -1,14 +1,17 @@
 import { RiCheckDoubleLine, RiDeleteBin5Line, RiCloseLine } from "react-icons/ri";
-import { PRIORITY_LEVELS } from "../models/todo";
+import { PRIORITY_LEVELS, DEFAULT_CATEGORIES } from "../models/todo";
 
 function BulkActionBar({
   selectedCount,
   totalVisibleCount,
+  categories = DEFAULT_CATEGORIES,
   onSelectAll,
   onDeselectAll,
   onBulkComplete,
   onBulkDelete,
   onBulkPriority,
+  onBulkCategory,
+  onBulkReschedule,
   onExitSelection,
 }) {
   const PRIORITY_OPTIONS = [
@@ -71,14 +74,62 @@ function BulkActionBar({
           ))}
         </select>
 
+        {onBulkReschedule && (
+          <select
+            className="form-select form-select-sm"
+            style={{ width: "auto" }}
+            value=""
+            disabled={selectedCount === 0}
+            onChange={(e) => {
+              if (e.target.value) {
+                onBulkReschedule(e.target.value === "clear" ? "" : e.target.value);
+              }
+            }}
+            aria-label="Move picked tasks to a date"
+          >
+            <option value="" disabled>
+              Move date...
+            </option>
+            <option value="today">Today</option>
+            <option value="tomorrow">Tomorrow</option>
+            <option value="next_week">Next week</option>
+            <option value="clear">Remove date</option>
+          </select>
+        )}
+
+        {onBulkCategory && (
+          <select
+            className="form-select form-select-sm"
+            style={{ width: "auto" }}
+            value=""
+            disabled={selectedCount === 0}
+            onChange={(e) => {
+              if (e.target.value) {
+                onBulkCategory(e.target.value);
+              }
+            }}
+            aria-label="Move picked tasks to a group"
+          >
+            <option value="" disabled>
+              Move group...
+            </option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        )}
+
         <button
           type="button"
           className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1"
           disabled={selectedCount === 0}
           onClick={onBulkDelete}
+          title="Move picked tasks to Deleted"
         >
           <RiDeleteBin5Line size={15} />
-          <span>Delete</span>
+          <span>Move to Deleted</span>
         </button>
 
         <button
