@@ -6,7 +6,8 @@ import {
   RiListCheck2,
   RiTrophyLine,
 } from "react-icons/ri";
-import { getDueDateStatus } from "../utils/dateUtils";
+import { formatDuration } from "../utils/dateUtils";
+import { getTaskHealthSummary } from "../utils/taskStats";
 import { useEscapeKey } from "../hooks/useEscapeKey";
 import { useFocusCompetition } from "../context/focus-competition-context";
 
@@ -16,10 +17,9 @@ function ProductivityStatsModal({ isOpen, onClose, todoItems = [] }) {
 
   if (!isOpen) return null;
 
-  const total = todoItems.length;
-  const completed = todoItems.filter((t) => t.completed).length;
-  const active = total - completed;
-  const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
+  const summary = getTaskHealthSummary(todoItems);
+  const { total, completed, active, completionRate, completedToday, overdue, dueToday, remainingMinutes, streakDays, recentDays } = summary;
+  const maxDayCount = Math.max(1, ...recentDays.map((d) => d.count));
 
   // Pomodoro stats
   const totalPomodoros = todoItems.reduce((acc, t) => acc + (Number(t.pomodoros) || 0), 0);
@@ -39,14 +39,10 @@ function ProductivityStatsModal({ isOpen, onClose, todoItems = [] }) {
     low: todoItems.filter((t) => t.priority?.toLowerCase() === "low").length,
   };
 
-  // Due Date status (respects optional dueTime)
-  const overdueCount = todoItems.filter(
-    (t) => getDueDateStatus(t.dueDate, t.completed, t.dueTime)?.type === "overdue"
-  ).length;
-  const dueTodayCount = todoItems.filter(
-    (t) => getDueDateStatus(t.dueDate, t.completed, t.dueTime)?.type === "today"
-  ).length;
+  const overdueCount = overdue;
+  const dueTodayCount = dueToday;
   const pinnedCount = todoItems.filter((t) => t.isPinned).length;
+  const remainingLabel = formatDuration(remainingMinutes);
 
   const categoryStats = Object.entries(
     todoItems.reduce((acc, item) => {
@@ -114,10 +110,58 @@ function ProductivityStatsModal({ isOpen, onClose, todoItems = [] }) {
 
               <div className="col-md-3 col-6">
                 <div className="p-3 rounded bg-body-tertiary border text-center h-100">
-                  <div className="text-muted small">Starred Tasks</div>
-                  <div className="fs-3 fw-bold text-warning my-1">⭐ {pinnedCount}</div>
-                  <div className="small text-muted">Pinned at top</div>
+                  <div className="text-muted small">Starred &amp; Time Left</div>
+                  <div className="fs-3 fw-bold text-warning my-1">{pinnedCount}</div>
+                  <div className="small text-muted">
+                    {remainingLabel ? `~${remainingLabel} left to do` : "No estimates set"}
+                  </div>
                 </div>
+              </div>
+            </div>
+
+            {/* Last 7 Days Activity */}
+            <div className="card border-0 bg-body-tertiary p-3 mb-3">
+              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h6 className="fw-bold mb-0">Last 7 Days</h6>
+                <div className="small text-muted">
+                  <strong>{completedToday}</strong> done today
+                  {streakDays > 0 && (
+                    <span className="ms-2">
+                      · <strong>{streakDays}</strong> day streak
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="row g-2 text-center">
+                {recentDays.map((day) => {
+                  const pct = day.count > 0 ? Math.max(16, Math.round((day.count / maxDayCount) * 100)) : 6;
+                  return (
+                    <div key={day.dateStr} className="col">
+                      <div className="small text-muted mb-1" style={{ fontSize: "0.7rem" }}>
+                        {day.count > 0 ? day.count : ""}
+                      </div>
+                      <div className="stats-bar-track">
+                        <div
+                          className={`stats-bar-fill ${
+                            day.count === 0
+                              ? "stats-bar-fill-empty"
+                              : day.isToday
+                                ? "stats-bar-fill-today"
+                                : ""
+                          }`}
+                          style={{ height: `${pct}%` }}
+                          title={`${day.label}: ${day.count} finished`}
+                        />
+                      </div>
+                      <div
+                        className={`small mt-1 ${day.isToday ? "fw-bold text-primary" : "text-muted"}`}
+                        style={{ fontSize: "0.7rem" }}
+                      >
+                        {day.isToday ? "Today" : day.label}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -160,7 +204,7 @@ function ProductivityStatsModal({ isOpen, onClose, todoItems = [] }) {
             <div className="card border-0 bg-body-tertiary p-3 mb-3">
               <h6 className="fw-bold mb-3 d-flex align-items-center gap-2">
                 <RiCheckDoubleLine size={18} className="text-primary" />
-                Tasks by Priority
+                By Importance
               </h6>
               <div className="d-flex flex-column gap-2">
                 <div>
@@ -222,7 +266,7 @@ function ProductivityStatsModal({ isOpen, onClose, todoItems = [] }) {
               <div className="card border-0 bg-body-tertiary p-3">
                 <h6 className="fw-bold mb-3 d-flex align-items-center gap-2">
                   <RiListCheck2 size={18} className="text-primary" />
-                  Tasks by Category
+                  By Group
                 </h6>
                 <div className="d-flex flex-column gap-2">
                   {categoryStats.map(([cat, stats]) => {
