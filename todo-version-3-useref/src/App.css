@@ -820,6 +820,24 @@ body {
     flex: 1;
     justify-content: center;
   }
+
+  .finished-drawer-toggle {
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .todo-container {
+    padding: 0.85rem 0.75rem 2.5rem;
+  }
+
+  .simple-header-title {
+    font-size: 1.35rem !important;
+  }
+
+  .quick-add-preview {
+    font-size: 0.8rem;
+  }
 }
 
 @media print {
@@ -846,9 +864,17 @@ body {
   .reorder-btns,
   .star-btn,
   .btns,
+  .finished-drawer-toggle,
+  .search-shortcut-hint,
   header .d-flex.gap-2,
   .btn {
     display: none !important;
+  }
+
+  .task-group-header {
+    color: #111111 !important;
+    border-bottom: 1px solid #cccccc;
+    padding-bottom: 0.2rem;
   }
 
   .todo-item-card {
@@ -867,5 +893,125 @@ body {
   .subtasks-container {
     background-color: #ffffff !important;
     border-top: 1px dashed #dddddd !important;
+  }
+}
+
+/* Keyboard focus and accessible motion */
+.todo-item-card.keyboard-focused {
+  border-color: var(--primary-color) !important;
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25);
+}
+
+.task-group-header {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  margin-bottom: 0.35rem;
+  padding: 0 0.25rem;
+}
+
+.finished-drawer-toggle {
+  background: transparent;
+  border: 1px dashed var(--border-color);
+  color: var(--text-muted);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.9rem;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background-color var(--transition-speed), color var(--transition-speed);
+}
+
+.finished-drawer-toggle:hover {
+  background-color: var(--bg-card);
+  color: var(--text-main);
+}
+
+.quick-add-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.search-shortcut-hint {
+  position: absolute;
+  right: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  font-size: 0.72rem;
+  line-height: 1;
+  padding: 0.2rem 0.45rem;
+  border-radius: 4px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-body);
+}
+
+.stats-bar-track {
+  height: 76px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.stats-bar-fill {
+  width: 100%;
+  max-width: 28px;
+  min-height: 4px;
+  border-radius: 6px 6px 2px 2px;
+  background-color: var(--primary-color);
+  opacity: 0.75;
+  transition: height 0.25s ease;
+}
+
+.stats-bar-fill-today {
+  opacity: 1;
+  background-color: var(--success-color);
+}
+
+.stats-bar-fill-empty {
+  background-color: var(--border-color);
+  opacity: 0.6;
+}
+
+.kanban-subtask-bar {
+  height: 3px;
+  background-color: var(--border-color);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.kanban-subtask-fill {
+  height: 100%;
+  background-color: var(--success-color);
+  transition: width 0.2s ease;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
