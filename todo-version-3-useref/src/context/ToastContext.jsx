@@ -1,11 +1,25 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { ToastContext } from './toast-context';
 import './Toast.css';
 
 export const ToastProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
+  const timersRef = useRef(new Map());
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((timerId) => clearTimeout(timerId));
+      timers.clear();
+    };
+  }, []);
 
   const removeToast = useCallback((id) => {
+    const timerId = timersRef.current.get(id);
+    if (timerId) {
+      clearTimeout(timerId);
+      timersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
@@ -14,18 +28,24 @@ export const ToastProvider = ({ children }) => {
     setToasts((prev) => [...prev, { id, message, type, action }]);
 
     if (duration > 0) {
-      setTimeout(() => {
-        removeToast(id);
+      const timerId = setTimeout(() => {
+        timersRef.current.delete(id);
+        setToasts((prev) => prev.filter((t) => t.id !== id));
       }, duration);
+      timersRef.current.set(id, timerId);
     }
-  }, [removeToast]);
+  }, []);
 
   return (
     <ToastContext.Provider value={{ showToast, removeToast }}>
       {children}
-      <div className="toast-container-custom">
+      <div className="toast-container-custom" aria-live="polite" aria-atomic="true">
         {toasts.map((toast) => (
-          <div key={toast.id} className={`custom-toast custom-toast-${toast.type}`}>
+          <div
+            key={toast.id}
+            role={toast.type === 'danger' || toast.type === 'error' ? 'alert' : 'status'}
+            className={`custom-toast custom-toast-${toast.type}`}
+          >
             <span className="flex-grow-1">{toast.message}</span>
             {toast.action && (
               <button
