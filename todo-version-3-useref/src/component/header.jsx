@@ -9,9 +9,12 @@ import {
   RiTrophyLine,
   RiApps2Line,
   RiArrowDownSLine,
+  RiArrowGoBackLine,
+  RiArrowGoForwardLine,
 } from "react-icons/ri";
 import { useTheme } from "../context/theme-context";
 import { useFocusCompetition } from "../context/focus-competition-context";
+import { useTodo } from "../store/todo-context";
 import { isSoundEnabled, setSoundEnabled } from "../utils/soundEffects";
 import PomodoroModal from "./PomodoroModal";
 import FocusMusicPlayer from "./FocusMusicPlayer";
@@ -24,6 +27,7 @@ function Header({
 }) {
   const { theme, toggleTheme } = useTheme();
   const { userRank } = useFocusCompetition();
+  const { canUndo, canRedo, undo, redo } = useTodo();
   const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
   const [isFocusModalOpen, setIsFocusModalOpen] = useState(false);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
@@ -143,6 +147,37 @@ function Header({
                     <span>Quick Jump</span>
                   </button>
                 )}
+                <div className="dropdown-divider my-1" />
+                <button
+                  type="button"
+                  className="dropdown-item rounded d-flex align-items-center justify-content-between gap-2 small py-2"
+                  disabled={!canUndo}
+                  onClick={() => {
+                    if (undo) undo();
+                    setShowToolsMenu(false);
+                  }}
+                >
+                  <span className="d-flex align-items-center gap-2">
+                    <RiArrowGoBackLine size={15} />
+                    <span>Undo</span>
+                  </span>
+                  <span className="small text-muted">Ctrl+Z</span>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item rounded d-flex align-items-center justify-content-between gap-2 small py-2"
+                  disabled={!canRedo}
+                  onClick={() => {
+                    if (redo) redo();
+                    setShowToolsMenu(false);
+                  }}
+                >
+                  <span className="d-flex align-items-center gap-2">
+                    <RiArrowGoForwardLine size={15} />
+                    <span>Redo</span>
+                  </span>
+                  <span className="small text-muted">Ctrl+Shift+Z</span>
+                </button>
                 <div className="dropdown-divider my-1" />
                 <button
                   type="button"
