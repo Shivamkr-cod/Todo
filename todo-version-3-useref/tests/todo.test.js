@@ -230,4 +230,60 @@ describe('todoReducer', () => {
     assert.equal(state.length, 1);
     assert.equal(state[0].id, a.id);
   });
+
+  it('tracks completedAt and carries estimatedMinutes into recurring tasks', () => {
+    const task = createTodoItem({
+      name: 'Morning walk',
+      dueDate: '2026-12-29',
+      estimatedMinutes: 30,
+      recurrence: RECURRENCE_OPTIONS.DAILY,
+    });
+    assert.equal(task.completedAt, '');
+    assert.equal(task.estimatedMinutes, 30);
+
+    let state = todoReducer([task], { type: TODO_ACTIONS.TOGGLE_ITEM, payload: { id: task.id } });
+    assert.equal(state.length, 2);
+    assert.equal(state[0].estimatedMinutes, 30);
+    assert.equal(state[0].completedAt, '');
+    assert.ok(state[1].completedAt);
+
+    // Reopening clears completedAt
+    state = todoReducer(state, { type: TODO_ACTIONS.TOGGLE_ITEM, payload: { id: task.id } });
+    assert.equal(state[1].completedAt, '');
+  });
+
+  it('reschedules overdue tasks, bulk updates group, and restores all trash', () => {
+    const overdue = createTodoItem({ name: 'Late report', dueDate: '2020-01-01', dueTime: '09:00' });
+    const doneLate = createTodoItem({ name: 'Already done', dueDate: '2020-01-01', completed: true });
+    const active = createTodoItem({ name: 'Pick up parcel', category: 'General' });
+    let state = [overdue, doneLate, active];
+
+    state = todoReducer(state, { type: TODO_ACTIONS.RESCHEDULE_OVERDUE_TO_TODAY });
+    assert.notEqual(state[0].dueDate, '2020-01-01');
+    assert.equal(state[0].dueTime, '');
+    assert.equal(state[1].dueDate, '2020-01-01');
+
+    state = todoReducer(state, {
+      type: TODO_ACTIONS.RESCHEDULE_TASKS,
+      payload: { ids: [active.id], dueDate: '2026-12-31' },
+    });
+    assert.equal(state[2].dueDate, '2026-12-31');
+
+    state = todoReducer(state, {
+      type: TODO_ACTIONS.BULK_UPDATE_CATEGORY,
+      payload: { ids: [overdue.id, active.id], category: 'Work' },
+    });
+    assert.equal(state[0].category, 'Work');
+    assert.equal(state[2].category, 'Work');
+
+    state = todoReducer(state, {
+      type: TODO_ACTIONS.BULK_SOFT_DELETE,
+      payload: { ids: [overdue.id, active.id] },
+    });
+    assert.equal(state[0].trashed, true);
+    assert.equal(state[2].trashed, true);
+
+    state = todoReducer(state, { type: TODO_ACTIONS.RESTORE_ALL_TRASH });
+    assert.ok(state.every((item) => !item.trashed));
+  });
 });
