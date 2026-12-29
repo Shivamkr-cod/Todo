@@ -1,10 +1,31 @@
-import { useReducer, useEffect } from 'react';
+import { useReducer, useEffect, useState, useCallback, useMemo } from 'react';
 import { todoReducer } from './todo-reducer';
 import { TODO_ACTIONS } from './todo-action-types';
-import { createTodoItem, PRIORITY_LEVELS, RECURRENCE_OPTIONS, TASK_STATUS } from '../models/todo';
+import {
+  createTodoItem,
+  DEFAULT_CATEGORIES,
+  PRIORITY_LEVELS,
+  RECURRENCE_OPTIONS,
+  TASK_STATUS,
+} from '../models/todo';
 import { useToast } from '../context/toast-context';
 import { TodoItemsContext } from './todo-context';
-import { getLocalDateString, getNextRecurrenceDate } from '../utils/dateUtils';
+import { addDaysToLocalDate, getLocalDateString, getNextRecurrenceDate } from '../utils/dateUtils';
+import {
+  createHistoryState,
+  pushHistoryState,
+  undoHistory,
+  redoHistory,
+} from '../utils/todoHistory';
+import {
+  STARTER_TEMPLATES,
+  loadCustomGroups,
+  saveCustomGroups,
+  loadSavedTemplates,
+  saveTemplatesList,
+  normalizeCustomGroups,
+  normalizeTemplate,
+} from '../utils/storagePrefs';
 
 const STORAGE_KEY = 'todo_items_storage_v1';
 
@@ -15,6 +36,7 @@ const INITIAL_TODOS = [
     priority: PRIORITY_LEVELS.HIGH,
     category: 'Work',
     tags: ['React', 'Architecture'],
+    estimatedMinutes: 30,
   }),
   createTodoItem({
     name: 'Buy organic milk and groceries',
@@ -22,6 +44,7 @@ const INITIAL_TODOS = [
     priority: PRIORITY_LEVELS.LOW,
     category: 'Personal',
     tags: ['Shopping'],
+    estimatedMinutes: 20,
   }),
 ];
 
@@ -40,8 +63,40 @@ const getInitialTodos = () => {
   return INITIAL_TODOS;
 };
 
+const HISTORY_INTERNAL_ACTIONS = {
+  UNDO: '__UNDO__',
+  REDO: '__REDO__',
+};
+
+const SKIP_HISTORY_ACTIONS = new Set([TODO_ACTIONS.INCREMENT_POMODORO]);
+
+function historyTodoReducer(history, action) {
+  if (action.type === HISTORY_INTERNAL_ACTIONS.UNDO) {
+    return undoHistory(history);
+  }
+  if (action.type === HISTORY_INTERNAL_ACTIONS.REDO) {
+    return redoHistory(history);
+  }
+  const nextPresent = todoReducer(history.present, action);
+  if (nextPresent === history.present) return history;
+  if (SKIP_HISTORY_ACTIONS.has(action.type)) {
+    return { ...history, present: nextPresent };
+  }
+  return pushHistoryState(history, nextPresent);
+}
+
 export const TodoItemsContextProvider = ({ children }) => {
-  const [todoItems, dispatch] = useReducer(todoReducer, undefined, getInitialTodos);
+  const [history, dispatch] = useReducer(
+    historyTodoReducer,
+    undefined,
+    () => createHistoryState(getInitialTodos())
+  );
+  const todoItems = history.present;
+  const canUndo = history.past.length > 0;
+  const canRedo = history.future.length > 0;
+
+  const [customCategories, setCustomCategories] = useState(() => loadCustomGroups());
+  const [savedTemplates, setSavedTemplates] = useState(() => loadSavedTemplates());
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -52,13 +107,43 @@ export const TodoItemsContextProvider = ({ children }) => {
     }
   }, [todoItems]);
 
+  useEffect(() => {
+    saveCustomGroups(customCategories);
+  }, [customCategories]);
+
+  useEffect(() => {
+    saveTemplatesList(savedTemplates);
+  }, [savedTemplates]);
+
+  const categories = useMemo(
+    () => [...DEFAULT_CATEGORIES, ...customCategories],
+    [customCategories]
+  );
+
+  const templates = useMemo(
+    () => [...savedTemplates, ...STARTER_TEMPLATES],
+    [savedTemplates]
+  );
+
+  const undo = useCallback(() => {
+    if (!canUndo) return;
+    dispatch({ type: HISTORY_INTERNAL_ACTIONS.UNDO });
+    if (showToast) showToast('Undid last change', 'info', 2500);
+  }, [canUndo, showToast]);
+
+  const redo = useCallback(() => {
+    if (!canRedo) return;
+    dispatch({ type: HISTORY_INTERNAL_ACTIONS.REDO });
+    if (showToast) showToast('Redid change', 'info', 2500);
+  }, [canRedo, showToast]);
+
   const addNewItem = (itemData) => {
     dispatch({
       type: TODO_ACTIONS.ADD_ITEM,
       payload: itemData,
     });
     if (showToast) {
-      showToast(`Task "${itemData.name}" added successfully!`, 'success');
+      showToast(`Added "${itemData.name}"`, 'success', 2500);
     }
   };
 
@@ -69,7 +154,7 @@ export const TodoItemsContextProvider = ({ children }) => {
       payload: { item, index },
     });
     if (showToast) {
-      showToast(`Restored "${item.name}"`, 'success');
+      showToast(`Put back "${item.name}"`, 'success');
     }
   };
 
@@ -86,7 +171,7 @@ export const TodoItemsContextProvider = ({ children }) => {
     if (showToast) {
       if (targetItem) {
         showToast(
-          `Deleted "${targetItem.name}"`,
+          `Removed "${targetItem.name}" forever`,
           'info',
           5000,
           {
@@ -109,7 +194,16 @@ export const TodoItemsContextProvider = ({ children }) => {
       payload: typeof idOrName === 'string' ? { id: idOrName, name: idOrName } : idOrName,
     });
     if (showToast && targetItem) {
-      showToast(`Restored "${targetItem.name}" from Trash`, 'success');
+      showToast(`Put "${targetItem.name}" back on your list`, 'success');
+    }
+  };
+
+  const restoreAllTrash = () => {
+    const count = todoItems.filter((it) => it.trashed).length;
+    if (count === 0) return;
+    dispatch({ type: TODO_ACTIONS.RESTORE_ALL_TRASH });
+    if (showToast) {
+      showToast(`Put ${count} ${count === 1 ? 'task' : 'tasks'} back on your list`, 'success');
     }
   };
 
@@ -125,7 +219,7 @@ export const TodoItemsContextProvider = ({ children }) => {
     if (showToast) {
       if (targetItem) {
         showToast(
-          `Moved "${targetItem.name}" to Trash`,
+          `Moved "${targetItem.name}" to Deleted`,
           'info',
           5000,
           {
@@ -134,7 +228,7 @@ export const TodoItemsContextProvider = ({ children }) => {
           }
         );
       } else {
-        showToast('Moved task to Trash', 'info');
+        showToast('Moved task to Deleted', 'info');
       }
     }
   };
@@ -145,8 +239,8 @@ export const TodoItemsContextProvider = ({ children }) => {
     if (showToast) {
       showToast(
         trashedCount > 0
-          ? `Permanently deleted ${trashedCount} trashed task${trashedCount === 1 ? '' : 's'}`
-          : 'Trash emptied',
+          ? `Removed ${trashedCount} deleted ${trashedCount === 1 ? 'task' : 'tasks'} forever`
+          : 'Deleted list is empty',
         'info'
       );
     }
@@ -170,7 +264,7 @@ export const TodoItemsContextProvider = ({ children }) => {
       !targetItem.recurrenceSpawned
     ) {
       const nextDate = getNextRecurrenceDate(targetItem.dueDate, targetItem.recurrence);
-      showToast(`Completed "${targetItem.name}" — next occurrence set for ${nextDate}`, 'info', 4000);
+      showToast(`Done! Next copy of "${targetItem.name}" set for ${nextDate}`, 'info', 4000);
     }
   };
 
@@ -193,7 +287,7 @@ export const TodoItemsContextProvider = ({ children }) => {
       !targetItem.recurrenceSpawned
     ) {
       const nextDate = getNextRecurrenceDate(targetItem.dueDate, targetItem.recurrence);
-      showToast(`Completed "${targetItem.name}" — next occurrence set for ${nextDate}`, 'info', 4000);
+      showToast(`Done! Next copy of "${targetItem.name}" set for ${nextDate}`, 'info', 4000);
     }
   };
 
@@ -231,7 +325,7 @@ export const TodoItemsContextProvider = ({ children }) => {
       payload: typeof idOrName === 'string' ? { id: idOrName, name: idOrName } : idOrName,
     });
     if (showToast) {
-      showToast('Task duplicated successfully!', 'success');
+      showToast('Made a copy of that task', 'success');
     }
   };
 
@@ -249,6 +343,35 @@ export const TodoItemsContextProvider = ({ children }) => {
     });
   };
 
+  const rescheduleOverdueToToday = () => {
+    dispatch({ type: TODO_ACTIONS.RESCHEDULE_OVERDUE_TO_TODAY });
+    if (showToast) {
+      showToast('Moved overdue tasks to today', 'success');
+    }
+  };
+
+  const bulkReschedule = (ids, target) => {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    let dueDate = '';
+    if (target === 'today') dueDate = addDaysToLocalDate(0);
+    else if (target === 'tomorrow') dueDate = addDaysToLocalDate(1);
+    else if (target === 'next_week') dueDate = addDaysToLocalDate(7);
+    else if (typeof target === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(target)) dueDate = target;
+
+    dispatch({
+      type: TODO_ACTIONS.RESCHEDULE_TASKS,
+      payload: { ids, dueDate },
+    });
+    if (showToast) {
+      showToast(
+        dueDate
+          ? `Moved ${ids.length} ${ids.length === 1 ? 'task' : 'tasks'} to ${target === 'today' ? 'today' : target === 'tomorrow' ? 'tomorrow' : target === 'next_week' ? 'next week' : dueDate}`
+          : `Cleared dates on ${ids.length} ${ids.length === 1 ? 'task' : 'tasks'}`,
+        'info'
+      );
+    }
+  };
+
   const clearAll = () => {
     const previousItems = [...todoItems];
     dispatch({ type: TODO_ACTIONS.CLEAR_ALL });
@@ -262,36 +385,36 @@ export const TodoItemsContextProvider = ({ children }) => {
             label: 'Undo',
             onClick: () => {
               dispatch({ type: TODO_ACTIONS.SET_ITEMS, payload: previousItems });
-              showToast('Restored cleared tasks', 'success');
+              showToast('Brought your tasks back', 'success');
             },
           }
         );
       } else {
-        showToast('All tasks cleared', 'info');
+        showToast('List is already empty', 'info');
       }
     }
   };
 
   const clearCompleted = () => {
     const previousItems = [...todoItems];
-    const removedCount = previousItems.filter((item) => item.completed).length;
+    const removedCount = previousItems.filter((item) => !item.trashed && item.completed).length;
     dispatch({ type: TODO_ACTIONS.CLEAR_COMPLETED });
     if (showToast) {
       if (removedCount > 0) {
         showToast(
-          `Cleared ${removedCount} completed task${removedCount === 1 ? '' : 's'}`,
+          `Removed ${removedCount} finished ${removedCount === 1 ? 'task' : 'tasks'}`,
           'info',
           5000,
           {
             label: 'Undo',
             onClick: () => {
               dispatch({ type: TODO_ACTIONS.SET_ITEMS, payload: previousItems });
-              showToast('Restored completed tasks', 'success');
+              showToast('Put finished tasks back', 'success');
             },
           }
         );
       } else {
-        showToast('Completed tasks cleared', 'info');
+        showToast('No finished tasks to remove', 'info');
       }
     }
   };
@@ -307,7 +430,7 @@ export const TodoItemsContextProvider = ({ children }) => {
       payload: { ids },
     });
     if (showToast) {
-      showToast(`Completed ${ids.length} selected task${ids.length === 1 ? '' : 's'}`, 'success');
+      showToast(`Finished ${ids.length} ${ids.length === 1 ? 'task' : 'tasks'}`, 'success');
     }
   };
 
@@ -315,19 +438,19 @@ export const TodoItemsContextProvider = ({ children }) => {
     if (!Array.isArray(ids) || ids.length === 0) return;
     const previousItems = [...todoItems];
     dispatch({
-      type: TODO_ACTIONS.BULK_DELETE,
+      type: TODO_ACTIONS.BULK_SOFT_DELETE,
       payload: { ids },
     });
     if (showToast) {
       showToast(
-        `Deleted ${ids.length} selected task${ids.length === 1 ? '' : 's'}`,
+        `Moved ${ids.length} ${ids.length === 1 ? 'task' : 'tasks'} to Deleted`,
         'info',
         5000,
         {
           label: 'Undo',
           onClick: () => {
             dispatch({ type: TODO_ACTIONS.SET_ITEMS, payload: previousItems });
-            showToast('Restored deleted tasks', 'success');
+            showToast('Put those tasks back', 'success');
           },
         }
       );
@@ -341,7 +464,18 @@ export const TodoItemsContextProvider = ({ children }) => {
       payload: { ids, priority },
     });
     if (showToast) {
-      showToast(`Updated priority for ${ids.length} task${ids.length === 1 ? '' : 's'}`, 'info');
+      showToast(`Updated importance for ${ids.length} ${ids.length === 1 ? 'task' : 'tasks'}`, 'info');
+    }
+  };
+
+  const bulkUpdateCategory = (ids, category) => {
+    if (!Array.isArray(ids) || ids.length === 0 || !category) return;
+    dispatch({
+      type: TODO_ACTIONS.BULK_UPDATE_CATEGORY,
+      payload: { ids, category },
+    });
+    if (showToast) {
+      showToast(`Moved ${ids.length} ${ids.length === 1 ? 'task' : 'tasks'} to ${category}`, 'info');
     }
   };
 
@@ -382,6 +516,53 @@ export const TodoItemsContextProvider = ({ children }) => {
     });
   };
 
+  const addCustomCategory = (name) => {
+    setCustomCategories((prev) => normalizeCustomGroups([...prev, name]));
+    if (showToast) showToast(`Added group "${name.trim()}"`, 'success', 2500);
+  };
+
+  const removeCustomCategory = (name) => {
+    setCustomCategories((prev) => prev.filter((c) => c.toLowerCase() !== String(name).toLowerCase()));
+    if (showToast) showToast(`Removed group "${name}"`, 'info', 2500);
+  };
+
+  const saveTemplate = (task) => {
+    const tpl = normalizeTemplate({
+      name: task?.name,
+      category: task?.category,
+      priority: task?.priority,
+      estimatedMinutes: task?.estimatedMinutes,
+      recurrence: task?.recurrence,
+      description: task?.description,
+      tags: task?.tags,
+      subtasks: task?.subtasks,
+    });
+    if (!tpl) return;
+    setSavedTemplates((prev) => [tpl, ...prev]);
+    if (showToast) showToast(`Saved "${tpl.name}" as a template`, 'success');
+  };
+
+  const deleteTemplate = (templateId) => {
+    setSavedTemplates((prev) => prev.filter((t) => t.id !== templateId));
+    if (showToast) showToast('Template removed', 'info', 2500);
+  };
+
+  const addFromTemplate = (tpl) => {
+    if (!tpl) return;
+    addNewItem({
+      name: tpl.name,
+      category: tpl.category,
+      priority: tpl.priority,
+      estimatedMinutes: tpl.estimatedMinutes || 0,
+      recurrence: tpl.recurrence || RECURRENCE_OPTIONS.NONE,
+      description: tpl.description || '',
+      tags: Array.isArray(tpl.tags) ? tpl.tags : [],
+      subtasks: Array.isArray(tpl.subtasks)
+        ? tpl.subtasks.map((s) => ({ title: s.title, completed: false }))
+        : [],
+    });
+  };
+
   const importTodos = (importedList, replace = false) => {
     if (!Array.isArray(importedList)) return;
     const validItems = importedList
@@ -389,14 +570,14 @@ export const TodoItemsContextProvider = ({ children }) => {
       .map((item) => createTodoItem(item));
 
     if (validItems.length === 0) {
-      if (showToast) showToast('No valid tasks found in file', 'danger');
+      if (showToast) showToast('No usable tasks found in that file', 'danger');
       return;
     }
 
     const merged = replace ? validItems : [...validItems, ...todoItems];
     dispatch({ type: TODO_ACTIONS.SET_ITEMS, payload: merged });
     if (showToast) {
-      showToast(`Successfully imported ${validItems.length} tasks!`, 'success');
+      showToast(`Loaded ${validItems.length} ${validItems.length === 1 ? 'task' : 'tasks'}`, 'success');
     }
   };
 
@@ -404,10 +585,23 @@ export const TodoItemsContextProvider = ({ children }) => {
     <TodoItemsContext.Provider
       value={{
         todoItems,
+        canUndo,
+        canRedo,
+        undo,
+        redo,
+        categories,
+        customCategories,
+        addCustomCategory,
+        removeCustomCategory,
+        templates,
+        saveTemplate,
+        deleteTemplate,
+        addFromTemplate,
         addNewItem,
         deleteItem,
         softDeleteItem,
         restoreFromTrash,
+        restoreAllTrash,
         emptyTrash,
         restoreItem,
         moveItemUp,
@@ -419,12 +613,15 @@ export const TodoItemsContextProvider = ({ children }) => {
         duplicateItem,
         incrementPomodoro,
         updateItem,
+        rescheduleOverdueToToday,
+        bulkReschedule,
         clearAll,
         clearCompleted,
         toggleAllCompleted,
         bulkComplete,
         bulkDelete,
         bulkUpdatePriority,
+        bulkUpdateCategory,
         addSubtask,
         toggleSubtask,
         updateSubtask,
