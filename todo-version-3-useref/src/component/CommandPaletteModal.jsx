@@ -138,6 +138,15 @@ function CommandPaletteModal({ isOpen, onClose, commands = [] }) {
               })
             )}
           </div>
+
+          <div className="px-3 py-2 bg-body-tertiary border-top d-flex align-items-center justify-content-between small text-muted">
+            <span>
+              <kbd className="bg-body text-muted border px-1 rounded me-1">↑↓</kbd> move
+              <kbd className="bg-body text-muted border px-1 rounded ms-2 me-1">Enter</kbd> pick
+              <kbd className="bg-body text-muted border px-1 rounded ms-2 me-1">Esc</kbd> close
+            </span>
+            <span>{filteredCommands.length} {filteredCommands.length === 1 ? "action" : "actions"}</span>
+          </div>
         </div>
       </div>
     </div>
