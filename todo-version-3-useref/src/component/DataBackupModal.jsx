@@ -1,9 +1,20 @@
 import { useState, useRef } from "react";
-import { RiDownload2Line, RiUpload2Line, RiFileTextLine, RiFileExcel2Line } from "react-icons/ri";
+import {
+  RiDownload2Line,
+  RiUpload2Line,
+  RiFileTextLine,
+  RiFileExcel2Line,
+  RiMarkdownLine,
+  RiFileCopyLine,
+} from "react-icons/ri";
 import { useTodo } from "../store/todo-context";
 import { useToast } from "../context/toast-context";
 import { getLocalDateString } from "../utils/dateUtils";
-import { convertTodosToCsv } from "../utils/exportUtils";
+import {
+  convertTodosToCsv,
+  convertTodosToMarkdown,
+  convertTodosToPlainText,
+} from "../utils/exportUtils";
 import { useEscapeKey } from "../hooks/useEscapeKey";
 
 function triggerDownload(content, mimeType, filename) {
@@ -33,10 +44,10 @@ function DataBackupModal({ isOpen, onClose }) {
       const dataStr = JSON.stringify(todoItems, null, 2);
       const today = getLocalDateString();
       triggerDownload(dataStr, "application/json", `todo-backup-${today}.json`);
-      if (showToast) showToast("Tasks exported as JSON successfully!", "success");
+      if (showToast) showToast("Saved a backup file of your list", "success");
     } catch (err) {
       console.error("Export error:", err);
-      if (showToast) showToast("Failed to export tasks", "danger");
+      if (showToast) showToast("Could not save the backup file", "danger");
     }
   };
 
@@ -45,10 +56,36 @@ function DataBackupModal({ isOpen, onClose }) {
       const csvStr = convertTodosToCsv(todoItems);
       const today = getLocalDateString();
       triggerDownload(csvStr, "text/csv;charset=utf-8;", `todo-tasks-${today}.csv`);
-      if (showToast) showToast("Tasks exported as CSV successfully!", "success");
+      if (showToast) showToast("Downloaded spreadsheet copy", "success");
     } catch (err) {
       console.error("CSV export error:", err);
-      if (showToast) showToast("Failed to export CSV", "danger");
+      if (showToast) showToast("Could not download the spreadsheet", "danger");
+    }
+  };
+
+  const handleExportMarkdown = () => {
+    try {
+      const mdStr = convertTodosToMarkdown(todoItems);
+      const today = getLocalDateString();
+      triggerDownload(mdStr, "text/markdown;charset=utf-8;", `todo-checklist-${today}.md`);
+      if (showToast) showToast("Saved checklist as Markdown", "success");
+    } catch (err) {
+      console.error("Markdown export error:", err);
+      if (showToast) showToast("Could not save the Markdown file", "danger");
+    }
+  };
+
+  const handleCopyText = async () => {
+    const text = convertTodosToPlainText(todoItems);
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        if (showToast) showToast("Copied checklist to clipboard", "success");
+      } else {
+        throw new Error("Clipboard unavailable");
+      }
+    } catch {
+      if (showToast) showToast("Could not copy automatically on this browser", "danger");
     }
   };
 
@@ -125,6 +162,24 @@ function DataBackupModal({ isOpen, onClose }) {
                 >
                   <RiFileExcel2Line size={18} />
                   <span>Download Spreadsheet</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary d-inline-flex align-items-center gap-2"
+                  onClick={handleExportMarkdown}
+                  disabled={todoItems.length === 0}
+                >
+                  <RiMarkdownLine size={18} />
+                  <span>Save as Markdown</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary d-inline-flex align-items-center gap-2"
+                  onClick={handleCopyText}
+                  disabled={todoItems.length === 0}
+                >
+                  <RiFileCopyLine size={18} />
+                  <span>Copy as Checklist</span>
                 </button>
               </div>
             </div>
