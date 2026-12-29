@@ -5,13 +5,19 @@ function KeyboardShortcutsModal({ isOpen, onClose }) {
 
   const shortcuts = [
     { key: "Ctrl+K", description: "Open Quick Jump menu" },
+    { key: "Ctrl+Z", description: "Undo your last change" },
+    { key: "Ctrl+Shift+Z", description: "Redo a change you undid" },
     { key: "N", description: "Type a new task" },
     { key: "/", description: "Find a task" },
+    { key: "J / K", description: "Move down or up through tasks" },
+    { key: "Space", description: "Mark the selected task done" },
+    { key: "S", description: "Star or unstar the selected task" },
+    { key: "T", description: "Move the selected task to today" },
+    { key: "D", description: "Move the selected task to deleted" },
     { key: "M", description: "Play or pause background music" },
     { key: "L", description: "Open Focus Leaderboard" },
     { key: "?", description: "Show this help window" },
     { key: "Esc", description: "Close open windows" },
-    { key: "Enter", description: "Save or add task" },
   ];
 
   return (
