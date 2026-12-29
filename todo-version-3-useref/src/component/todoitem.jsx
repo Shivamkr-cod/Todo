@@ -18,14 +18,28 @@ import {
   RiTimerLine,
   RiPlayCircleLine,
   RiMore2Fill,
+  RiTimeLine,
+  RiBookmarkLine,
 } from "react-icons/ri";
 import { useTodo } from "../store/todo-context";
 import ConfirmModal from "./ConfirmModal";
 import PomodoroModal from "./PomodoroModal";
 import HighlightText from "./HighlightText";
 import { playCompleteSound, playPopSound } from "../utils/soundEffects";
-import { getDueDateStatus } from "../utils/dateUtils";
-import { PRIORITY_LEVELS, DEFAULT_CATEGORIES, RECURRENCE_OPTIONS, TASK_STATUS } from "../models/todo";
+import {
+  getDueDateStatus,
+  formatFriendlyDate,
+  formatDuration,
+  formatTime12Hour,
+  addDaysToLocalDate,
+} from "../utils/dateUtils";
+import {
+  PRIORITY_LEVELS,
+  DEFAULT_CATEGORIES,
+  RECURRENCE_OPTIONS,
+  TASK_STATUS,
+  TIME_ESTIMATE_OPTIONS,
+} from "../models/todo";
 
 function Todoitem({
   item,
@@ -52,8 +66,10 @@ function Todoitem({
   isSelected = false,
   onToggleSelect,
   searchQuery = "",
+  isKeyboardFocused = false,
 }) {
   const {
+    categories: storeCategories,
     addSubtask,
     toggleSubtask,
     updateSubtask,
@@ -62,9 +78,11 @@ function Todoitem({
     togglePinItem,
     setTaskStatus,
     duplicateItem,
+    saveTemplate,
     moveItemUp,
     moveItemDown,
   } = useTodo();
+  const categories = storeCategories || DEFAULT_CATEGORIES;
   const targetIdentifier = item && item.id ? item.id : todoname;
   const isCompleted = Boolean(item && item.completed);
   const isInProgress = !isCompleted && item?.status === TASK_STATUS.IN_PROGRESS;
@@ -76,6 +94,7 @@ function Todoitem({
   const [editedPriority, setEditedPriority] = useState(item?.priority || PRIORITY_LEVELS.MEDIUM);
   const [editedCategory, setEditedCategory] = useState(item?.category || "General");
   const [editedRecurrence, setEditedRecurrence] = useState(item?.recurrence || RECURRENCE_OPTIONS.NONE);
+  const [editedEstimate, setEditedEstimate] = useState(Number(item?.estimatedMinutes) || 0);
   const [editedTags, setEditedTags] = useState(Array.isArray(item?.tags) ? item.tags : []);
   const [editedTagInput, setEditedTagInput] = useState("");
   const [editedDesc, setEditedDesc] = useState(item?.description || "");
@@ -113,6 +132,16 @@ function Todoitem({
   const totalSubtasks = subtasks.length;
 
   const dueStatus = getDueDateStatus(tododate, isCompleted, item?.dueTime);
+  const friendlyDueLabel = tododate
+    ? (() => {
+        const dayText = formatFriendlyDate(tododate);
+        const timeText = formatTime12Hour(item?.dueTime);
+        const base = timeText ? `${dayText} · ${timeText}` : dayText;
+        if (!isCompleted && dueStatus?.type === "overdue") return `${base} · Overdue`;
+        return base;
+      })()
+    : "";
+  const estimateLabel = formatDuration(item?.estimatedMinutes);
   const PRIORITY_DISPLAY = {
     urgent: "Urgent",
     high: "Important",
@@ -124,6 +153,7 @@ function Todoitem({
     isInProgress ||
     showPriorityBadge ||
     showCategoryBadge ||
+    Boolean(estimateLabel) ||
     item?.pomodoros > 0 ||
     (item?.recurrence && item.recurrence !== RECURRENCE_OPTIONS.NONE) ||
     (Array.isArray(item?.tags) && item.tags.length > 0);
@@ -135,6 +165,7 @@ function Todoitem({
     setEditedPriority(item?.priority || PRIORITY_LEVELS.MEDIUM);
     setEditedCategory(item?.category || "General");
     setEditedRecurrence(item?.recurrence || RECURRENCE_OPTIONS.NONE);
+    setEditedEstimate(Number(item?.estimatedMinutes) || 0);
     setEditedTags(Array.isArray(item?.tags) ? item.tags : []);
     setEditedTagInput("");
     setEditedDesc(item?.description || "");
@@ -163,6 +194,7 @@ function Todoitem({
         priority: editedPriority,
         category: editedCategory,
         recurrence: editedRecurrence,
+        estimatedMinutes: Number(editedEstimate) || 0,
         tags: editedTags,
         description: editedDesc.trim(),
       });
@@ -177,6 +209,7 @@ function Todoitem({
     setEditedPriority(item?.priority || PRIORITY_LEVELS.MEDIUM);
     setEditedCategory(item?.category || "General");
     setEditedRecurrence(item?.recurrence || RECURRENCE_OPTIONS.NONE);
+    setEditedEstimate(Number(item?.estimatedMinutes) || 0);
     setEditedTags(Array.isArray(item?.tags) ? item.tags : []);
     setEditedTagInput("");
     setEditedDesc(item?.description || "");
@@ -218,6 +251,38 @@ function Todoitem({
               onKeyDown={handleKeyDown}
               aria-label="Edit due date"
             />
+            <div className="d-flex gap-1 mt-1 flex-wrap">
+              <button
+                type="button"
+                className="btn btn-sm btn-link p-0 text-decoration-none small"
+                onClick={() => setEditedDate(addDaysToLocalDate(0))}
+              >
+                Today
+              </button>
+              <span className="text-muted small">·</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-link p-0 text-decoration-none small"
+                onClick={() => setEditedDate(addDaysToLocalDate(1))}
+              >
+                Tomorrow
+              </button>
+              {editedDate && (
+                <>
+                  <span className="text-muted small">·</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-link p-0 text-decoration-none text-muted small"
+                    onClick={() => {
+                      setEditedDate("");
+                      setEditedTime("");
+                    }}
+                  >
+                    Clear
+                  </button>
+                </>
+              )}
+            </div>
           </div>
           <div className="col-6 col-md-4">
             <label className="small fw-medium text-secondary mb-1 d-block">Time (optional)</label>
@@ -244,7 +309,7 @@ function Todoitem({
               <option value={PRIORITY_LEVELS.URGENT}>Urgent</option>
             </select>
           </div>
-          <div className="col-6">
+          <div className="col-6 col-md-4">
             <label className="small fw-medium text-secondary mb-1 d-block">Group</label>
             <select
               className="form-select form-select-sm"
@@ -252,17 +317,17 @@ function Todoitem({
               onChange={(e) => setEditedCategory(e.target.value)}
               aria-label="Edit group"
             >
-              {DEFAULT_CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>
               ))}
-              {editedCategory && !DEFAULT_CATEGORIES.includes(editedCategory) && (
+              {editedCategory && !categories.includes(editedCategory) && (
                 <option value={editedCategory}>{editedCategory}</option>
               )}
             </select>
           </div>
-          <div className="col-6">
+          <div className="col-6 col-md-4">
             <label className="small fw-medium text-secondary mb-1 d-block">Repeat</label>
             <select
               className="form-select form-select-sm"
@@ -270,10 +335,25 @@ function Todoitem({
               onChange={(e) => setEditedRecurrence(e.target.value)}
               aria-label="Edit repeat frequency"
             >
-              <option value={RECURRENCE_OPTIONS.NONE}>Does not repeat</option>
+              <option value={RECURRENCE_OPTIONS.NONE}>Never</option>
               <option value={RECURRENCE_OPTIONS.DAILY}>Every day</option>
               <option value={RECURRENCE_OPTIONS.WEEKLY}>Every week</option>
               <option value={RECURRENCE_OPTIONS.MONTHLY}>Every month</option>
+            </select>
+          </div>
+          <div className="col-12 col-md-4">
+            <label className="small fw-medium text-secondary mb-1 d-block">Time needed</label>
+            <select
+              className="form-select form-select-sm"
+              value={editedEstimate}
+              onChange={(e) => setEditedEstimate(Number(e.target.value))}
+              aria-label="Edit time estimate"
+            >
+              {TIME_ESTIMATE_OPTIONS.map((mins) => (
+                <option key={mins} value={mins}>
+                  {mins === 0 ? "No estimate" : formatDuration(mins)}
+                </option>
+              ))}
             </select>
           </div>
           <div className="col-12">
@@ -357,7 +437,7 @@ function Todoitem({
 
   return (
     <div
-      className={`todo-item-card container my-2 p-3 rounded-3 ${isCompleted ? 'completed-item' : ''} ${item?.isPinned ? 'pinned-item' : ''} ${isDragging ? 'dragging-item' : ''} ${isDragOver ? 'drag-over-item' : ''} ${showCardMenu ? 'card-menu-open' : ''}`}
+      className={`todo-item-card container my-2 p-3 rounded-3 ${isCompleted ? 'completed-item' : ''} ${item?.isPinned ? 'pinned-item' : ''} ${isDragging ? 'dragging-item' : ''} ${isDragOver ? 'drag-over-item' : ''} ${showCardMenu ? 'card-menu-open' : ''} ${isKeyboardFocused ? 'keyboard-focused' : ''}`}
       role="listitem"
       draggable={allowDrag}
       onDragStart={allowDrag ? onDragStart : undefined}
@@ -443,6 +523,15 @@ function Todoitem({
                   {item.category}
                 </button>
               )}
+              {estimateLabel && (
+                <span
+                  className="badge bg-body-secondary text-body-secondary border small fw-normal d-inline-flex align-items-center gap-1"
+                  title={`Estimated time: ${estimateLabel}`}
+                >
+                  <RiTimeLine size={12} />
+                  {estimateLabel}
+                </span>
+              )}
               {item?.pomodoros > 0 && (
                 <span className="badge bg-danger-subtle text-danger border border-danger-subtle small fw-normal" title={`${item.pomodoros} focus sessions finished`}>
                   {item.pomodoros} focus
@@ -486,9 +575,10 @@ function Todoitem({
                   ? "due-today"
                   : "text-muted"
               }`}
+              title={dueStatus.text}
             >
               <RiCalendarLine size={13} className="me-1 align-text-bottom" />
-              {dueStatus.text}
+              {friendlyDueLabel || dueStatus.text}
             </span>
           </div>
         )}
@@ -497,7 +587,11 @@ function Todoitem({
             <button
               type="button"
               className={`btn btn-sm d-inline-flex align-items-center justify-content-center px-2 py-1 rounded-pill ${
-                showSubtasks ? "btn-primary text-white" : "btn-outline-secondary"
+                showSubtasks
+                  ? "btn-primary text-white"
+                  : totalSubtasks > 0 && completedSubtasks === totalSubtasks
+                    ? "btn-outline-success"
+                    : "btn-outline-secondary"
               }`}
               onClick={() => setShowSubtasks(!showSubtasks)}
               aria-label="Show or hide checklist steps"
@@ -590,6 +684,73 @@ function Todoitem({
                   <RiFileCopyLine size={15} />
                   <span>Make a copy</span>
                 </button>
+                {saveTemplate && (
+                  <button
+                    type="button"
+                    className="dropdown-item rounded d-flex align-items-center gap-2 small py-1"
+                    onClick={() => {
+                      saveTemplate(item);
+                      setShowCardMenu(false);
+                    }}
+                  >
+                    <RiBookmarkLine size={15} />
+                    <span>Save as template</span>
+                  </button>
+                )}
+                {!isCompleted && onupdateclk && (
+                  <>
+                    <div className="dropdown-divider my-1" />
+                    <div className="px-2 py-1 text-muted" style={{ fontSize: "0.7rem" }}>
+                      Move date
+                    </div>
+                    <button
+                      type="button"
+                      className="dropdown-item rounded d-flex align-items-center gap-2 small py-1"
+                      onClick={() => {
+                        onupdateclk(targetIdentifier, { dueDate: addDaysToLocalDate(0) });
+                        setShowCardMenu(false);
+                      }}
+                    >
+                      <RiCalendarLine size={14} />
+                      <span>Today</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="dropdown-item rounded d-flex align-items-center gap-2 small py-1"
+                      onClick={() => {
+                        onupdateclk(targetIdentifier, { dueDate: addDaysToLocalDate(1) });
+                        setShowCardMenu(false);
+                      }}
+                    >
+                      <RiCalendarLine size={14} />
+                      <span>Tomorrow</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="dropdown-item rounded d-flex align-items-center gap-2 small py-1"
+                      onClick={() => {
+                        onupdateclk(targetIdentifier, { dueDate: addDaysToLocalDate(7) });
+                        setShowCardMenu(false);
+                      }}
+                    >
+                      <RiCalendarLine size={14} />
+                      <span>Next week</span>
+                    </button>
+                    {tododate && (
+                      <button
+                        type="button"
+                        className="dropdown-item rounded d-flex align-items-center gap-2 small py-1 text-muted"
+                        onClick={() => {
+                          onupdateclk(targetIdentifier, { dueDate: "", dueTime: "" });
+                          setShowCardMenu(false);
+                        }}
+                      >
+                        <RiCloseLine size={14} />
+                        <span>Remove date</span>
+                      </button>
+                    )}
+                  </>
+                )}
                 {(canMoveUp || canMoveDown) && <div className="dropdown-divider my-1" />}
                 {canMoveUp && (
                   <button
