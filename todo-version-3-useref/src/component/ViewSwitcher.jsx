@@ -22,8 +22,9 @@ function ViewSwitcher({ viewMode, onViewChange }) {
             type="button"
             role="tab"
             aria-selected={isActive}
+            aria-label={`Show as ${mode.label.toLowerCase()}`}
             className={`btn btn-sm border-0 rounded-2 d-inline-flex align-items-center gap-1 px-2 py-1 ${
-              isActive ? "bg-body shadow-sm text-primary fw-medium" : "text-secondary"
+              isActive ? "bg-body shadow-sm text-primary fw-semibold" : "text-secondary"
             }`}
             onClick={() => onViewChange(mode.key)}
             title={`Show as ${mode.label.toLowerCase()}`}
