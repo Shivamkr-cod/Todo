@@ -9,7 +9,7 @@ import {
   RiAddLine,
 } from "react-icons/ri";
 import { useTodo } from "../store/todo-context";
-import { getLocalDateString, getDueDateStatus } from "../utils/dateUtils";
+import { getLocalDateString, getDueDateStatus, formatFriendlyDate } from "../utils/dateUtils";
 import { playCompleteSound } from "../utils/soundEffects";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -22,7 +22,7 @@ const PRIORITY_DOT_CLASS = {
 };
 
 function CalendarView({ todoitems = [] }) {
-  const { toggleItem, softDeleteItem, deleteItem, addNewItem } = useTodo();
+  const { toggleItem, softDeleteItem, deleteItem, addNewItem, updateItem } = useTodo();
   const handleDelete = softDeleteItem || deleteItem;
   const now = new Date();
   const [viewYear, setViewYear] = useState(now.getFullYear());
@@ -30,6 +30,7 @@ function CalendarView({ todoitems = [] }) {
   const todayStr = getLocalDateString(now);
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [quickTaskName, setQuickTaskName] = useState("");
+  const [showUnscheduled, setShowUnscheduled] = useState(false);
 
   const tasksByDate = todoitems.reduce((acc, item) => {
     if (item.dueDate) {
@@ -39,7 +40,9 @@ function CalendarView({ todoitems = [] }) {
     return acc;
   }, {});
 
-  const unscheduledCount = todoitems.filter((item) => !item.dueDate).length;
+  const unscheduledTasks = todoitems.filter((item) => !item.dueDate && !item.completed);
+  const unscheduledCount = unscheduledTasks.length;
+  const selectedFriendly = formatFriendlyDate(selectedDate, now);
 
   const firstDayOfMonth = new Date(viewYear, viewMonth, 1);
   const startDayOfWeek = firstDayOfMonth.getDay();
@@ -107,9 +110,15 @@ function CalendarView({ todoitems = [] }) {
           <RiCalendarEventLine size={20} className="text-primary" />
           <h5 className="fw-bold mb-0">{monthLabel}</h5>
           {unscheduledCount > 0 && (
-            <span className="badge bg-body-secondary text-muted">
+            <button
+              type="button"
+              className={`btn btn-sm py-0 px-2 rounded-pill ${
+                showUnscheduled ? "btn-primary" : "btn-outline-secondary"
+              }`}
+              onClick={() => setShowUnscheduled((prev) => !prev)}
+            >
               {unscheduledCount} without a date
-            </span>
+            </button>
           )}
         </div>
         <div className="btn-group btn-group-sm">
@@ -224,10 +233,10 @@ function CalendarView({ todoitems = [] }) {
 
       <div className="calendar-day-panel mt-3 p-3 rounded-3 border">
         <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-          <h6 className="fw-bold mb-0">
-            Tasks for {selectedDate}
-            {selectedDate === todayStr && (
-              <span className="badge bg-primary-subtle text-primary ms-2">Today</span>
+          <h6 className="fw-bold mb-0" title={selectedDate}>
+            Tasks for {selectedFriendly}
+            {selectedDate !== todayStr && selectedFriendly !== "Tomorrow" && selectedFriendly !== "Yesterday" ? "" : (
+              <span className="text-muted fw-normal small ms-2">{selectedDate}</span>
             )}
           </h6>
           <span className="text-muted small">
@@ -239,7 +248,7 @@ function CalendarView({ todoitems = [] }) {
           <input
             type="text"
             className="form-control"
-            placeholder={`Add task scheduled for ${selectedDate}...`}
+            placeholder={`Add task for ${selectedFriendly}...`}
             value={quickTaskName}
             onChange={(e) => setQuickTaskName(e.target.value)}
             aria-label="Quick add task for selected date"
@@ -312,6 +321,35 @@ function CalendarView({ todoitems = [] }) {
           </div>
         )}
       </div>
+
+      {showUnscheduled && unscheduledTasks.length > 0 && (
+        <div className="calendar-day-panel mt-3 p-3 rounded-3 border">
+          <div className="d-flex align-items-center justify-content-between mb-2">
+            <h6 className="fw-bold mb-0">Tasks without a date</h6>
+            <span className="small text-muted">Pick one to put on {selectedFriendly}</span>
+          </div>
+          <div className="d-flex flex-column gap-2">
+            {unscheduledTasks.map((task) => {
+              const taskId = task.id || task.name;
+              return (
+                <div
+                  key={taskId}
+                  className="d-flex align-items-center justify-content-between gap-2 p-2 rounded-2 border bg-body-tertiary"
+                >
+                  <span className="small fw-medium text-truncate">{task.name}</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-primary py-0 px-2 flex-shrink-0"
+                    onClick={() => updateItem && updateItem(taskId, { dueDate: selectedDate })}
+                  >
+                    Put on {selectedFriendly}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
